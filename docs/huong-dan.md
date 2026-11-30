@@ -86,11 +86,13 @@ Dashboard đếm theo các field `api_status`, `url_path`, `application`, `durat
 
 Khi đó status được gộp về ba nhóm: mã HTTP 5xx (hoặc `level` 0–3) là Error, 4xx (hoặc `level` 4, tức cảnh báo) là Business error, còn lại là Success. Graylog chỉ có `level` và `source` thì Dashboard thành bảng đếm log theo mức độ và theo máy gửi log.
 
-"Làm mới" tải lại số liệu; "Tự động" làm mới theo chu kỳ.
+"Làm mới" tải lại số liệu; "Tự động" làm mới theo chu kỳ. Để app treo quá 30 phút thì tự lấy dữ liệu mới (tab đang ẩn thì lấy ngay khi mở lại).
+
+Trong app macOS, bấm Cmd+F để tìm chữ: đang mở "Chi tiết log" thì tìm trong đó, không thì tìm cả trang. Enter / Shift+Enter nhảy tới kết quả sau / trước, Esc để đóng. Ba nút trong ô tìm: `Aa` phân biệt hoa thường, `ab` khớp nguyên từ, `.*` tìm bằng regex. Khối JSON đang thu gọn thì không tìm tới, mở ra rồi Enter lại. (Bản chạy trong trình duyệt dùng Ctrl+F sẵn có.)
 
 ## 4. Phân tích với AI
 
-Mặc định dùng Claude: cần cài [`claude`](https://claude.com/claude-code) và [`uv`](https://docs.astral.sh/uv/). Đổi nhà cung cấp ở nút bánh răng góc trên bên phải (màn hình nào cũng có):
+Mặc định dùng Claude: cần cài [`claude`](https://claude.com/claude-code) và [`uv`](https://docs.astral.sh/uv/). Đổi nhà cung cấp trong hộp cài đặt: app macOS mở bằng menu Graylog > Settings… (Cmd+,), bản chạy trong trình duyệt bấm nút bánh răng góc trên bên phải:
 
 | Lựa chọn | Cần có trên máy |
 |---|---|
@@ -120,7 +122,7 @@ Khi hỏi tiếp trong hội thoại, có thể đính kèm hình hoặc file: b
 
 ## 6. Cập nhật
 
-Lúc mở và mỗi 6 giờ, app hỏi GitHub (`api.github.com`) xem có bản phát hành nào số lớn hơn bản đang chạy không (số bản đang chạy nằm ở góc hộp cài đặt, nút bánh răng). Có thì góc dưới bên phải hiện thẻ "Có bản mới" và nút bánh răng có chấm đỏ; bấm "Cập nhật" để app tự tải đúng bản đó, cài và mở lại. Nếu đang có câu AI trả lời dở, app hỏi lại trước vì cập nhật sẽ dừng câu đó. Dữ liệu trong `~/.config/gl/` và mật khẩu đã lưu không bị đụng tới. Việc này cần lệnh [`uv`](https://docs.astral.sh/uv/); không có thì làm tay:
+Lúc mở và mỗi 6 giờ, app hỏi GitHub (`api.github.com`) xem có bản phát hành nào số lớn hơn bản đang chạy không (số bản đang chạy nằm ở góc hộp cài đặt). Có thì góc dưới bên phải hiện thẻ "Có bản mới" và nút bánh răng có chấm đỏ; bấm "Cập nhật" để app tự tải đúng bản đó, cài và mở lại. Nếu đang có câu AI trả lời dở, app hỏi lại trước vì cập nhật sẽ dừng câu đó. Dữ liệu trong `~/.config/gl/` và mật khẩu đã lưu không bị đụng tới. Việc này cần lệnh [`uv`](https://docs.astral.sh/uv/); không có thì làm tay:
 
 ```
 uv tool install --reinstall git+https://github.com/1551010058/graylog-app

@@ -148,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, UNUserNo
                       ("Close Tab", #selector(closeTab(_:)), "w")])
         menu("Edit", [("Undo", Selector(("undo:")), "z"), ("Cut", #selector(NSText.cut(_:)), "x"),
                       ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"),
-                      ("Select All", #selector(NSText.selectAll(_:)), "a")])
+                      ("Select All", #selector(NSText.selectAll(_:)), "a"), ("Find…", #selector(findInPage(_:)), "f")])
         menu("View", [("Reload", #selector(WKWebView.reload(_:)), "r"),
                       ("Back", #selector(WKWebView.goBack(_:)), "["), ("Forward", #selector(WKWebView.goForward(_:)), "]"),
                       ("Next Tab", #selector(nextTab(_:)), "}"), ("Previous Tab", #selector(prevTab(_:)), "{")])
@@ -161,6 +161,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, UNUserNo
         }
         checkAnswers()   // áp giao diện Sáng/Tối đã lưu trước khi mở cửa sổ
         newWindow(nil)
+    }
+
+    @objc func findInPage(_ s: Any?) {   // ô tìm kiểu Postman do trang tự vẽ (gl-ui.py: FIND)
+        if let k = keyWin { k.webs[k.sel].evaluateJavaScript("window.glFind&&glFind()") }
     }
 
     @objc func openSettings(_ sender: Any?) {   // mở hộp cài đặt của trang (nút bánh răng)

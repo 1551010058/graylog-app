@@ -596,8 +596,8 @@ addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)||!cur)
   if(e.key=='Escape'&&li>=0)$('dx').onclick();else if(d){e.preventDefault();const a=vis(),p=a.findIndex(q=>q[1]==li),n=a[p<0?0:p+d];if(n)sel(n[1])}});
 pick(D.T[0]||(D.L.length?LOOSE:null),1);
 // làm mới tại chỗ: tải lại dữ liệu, giữ trace/log/bộ lọc đang xem
-let busy=0,art;
-async function reload(){if(busy)return;busy=1;if(DSH)dash();$('rb').classList.add('going');try{
+let busy=0,art,last=Date.now();
+async function reload(){if(busy)return;busy=1;last=Date.now();if(DSH)dash();$('rb').classList.add('going');try{
   const b=new URLSearchParams([...new FormData(af)].filter(x=>x[0]!='q'&&x[0]!='act'));b.set('q',D.q);b.set('act','search');b.set('auto','1');
   const m=(await(await fetch(af.action,{method:'POST',body:b})).text()).match(/<script>const D=(.*?)<\/script>/s);if(!m)throw 0;
   const N=JSON.parse(m[1]),s=cur&&cur.logs[li],old=cur;D.T=N.T;D.L=N.L;prep();
@@ -686,6 +686,8 @@ document.querySelectorAll('[data-md]').forEach(b=>b.addEventListener('click',()=
 $('dash').onclick=e=>{const b=e.target.closest('[data-st]'),h=e.target.closest('th[data-o]'),c=e.target.closest('td[data-s]');
   const ap=e.target.closest('[data-ap]'),eq=e.target.closest('[data-eq]');if(eq){sessionStorage.glback=JSON.stringify({nm:af.name.value,q:D.q,dst,dso,dap});sessionStorage.gldsh='';post([dq(),eq.dataset.eq].filter(Boolean).join(' AND '),'search')}else if(ap){dap=dap==ap.dataset.ap?'':ap.dataset.ap;dst='';dash()}else if(b){dst=dst==b.dataset.st?'':b.dataset.st;dso=[];rdash()}else if(e.target.id=='dsr'){dso=[];rdash()}else if(h){const x=dso.find(x=>x[0]==h.dataset.o);dso=dso.filter(y=>y!=x).concat([[h.dataset.o,x?-x[1]:1]]);rdash()}
   else if(c){const p=c.parentNode.dataset.p;sessionStorage.glback=JSON.stringify({nm:af.name.value,q:D.q,dst,dso,dap});sessionStorage.gldsh='';post([dq(),c.dataset.s,p=='(Empty Value)'?'NOT _exists_:'+DF().api:DF().api+':"'+p.replace(/(["\\])/g,'\\$1')+'"',c.dataset.s?'':'_exists_:'+DF().st].filter(Boolean).join(' AND '),'search')}};
+// treo máy: dữ liệu đã cũ 30 phút thì tự lấy mới; cửa sổ / tab đang ẩn thì đợi tới lúc mở lại mới lấy
+function stale(){if(!document.hidden&&Date.now()-last>=18e5)reload()}setInterval(stale,6e4);addEventListener('visibilitychange',stale);addEventListener('focus',stale);
 $('rb').onclick=reload;$('ar').value=sessionStorage.ar||0;$('ar').onchange=()=>{sessionStorage.ar=$('ar').value;auto()};auto();
 </script>"""
 
@@ -709,17 +711,16 @@ def search_page(name, sid, title, app, tm, q):
     with ThreadPoolExecutor(2) as ex:
         more = ex.submit(gl, '_search', name, sid, app, rng(tm), '(%s) AND _exists_:trace_id' % (gq or '*'))
         code, out = gl('_search', name, sid, app, rng(tm), gq)
-    scope = (title or ('application ' + app if app else 'Tất cả stream')) + ' · ' + tml(tm)
-    head = CSS + """<title>Graylog — %s</title><body class=wide><div class=nav><a class=btn href="%s/ask?name=%s" onclick="if(history.length>1){history.back();return false}">← Quay lại</a><a class=btn id=fw hidden href="javascript:history.forward()">Tới →</a><script>const S=sessionStorage,fn=()=>+S.fwd||0;addEventListener(`pageshow`,()=>{fw.hidden=!(fn()>0||(window.navigation&&navigation.canGoForward))});addEventListener(`click`,e=>{const a=e.target.closest(`a`);if(!a)return;S.fwd=a.id==`fw`?fn()-1:a.getAttribute(`onclick`)?fn()+1:0},true);addEventListener(`submit`,e=>{if(!e.defaultPrevented)S.fwd=0});</script><a class="btn r" href="%s">🏠 Đối tác</a></div>
-%s<h2 style="margin-top:10px">%s</h2>""" % (E(name), B, urllib.parse.quote(name), B, ctx(name, scope), E(q or 'Mọi log'))
     try: data = json.loads(out) if not code else None
     except ValueError: data = None
+    err = ''   # tìm lỗi: vẫn là màn hình Log Explorer (rỗng) kèm thẻ báo lỗi ở trên, để sửa câu tìm ngay tại chỗ
     if data is None:
+        data = {}
         if get_streams(name) is None:   # phân biệt lỗi kết nối với lỗi cú pháp: thử một lệnh khác tới cùng server
-            return head + '<p class=flash>🔌 Không kết nối được tới Graylog của %s (mạng/VPN, hoặc sai mật khẩu). Từ khoá chưa được kiểm tra.</p>' % E(name)
+            err = '<p class=flash id=serr>🔌 Không kết nối được tới Graylog của %s (mạng/VPN, hoặc sai mật khẩu). Từ khoá chưa được kiểm tra.</p>' % E(name)
         tips = [t for t, hit in [('thiếu dấu " đóng', q.count('"') % 2), ('ngoặc ( ) chưa đóng đủ', q.count('(') != q.count(')')),
                                  ('ngoặc [ ] chưa đóng đủ', q.count('[') != q.count(']')), ('sau dấu : chưa có giá trị', re.search(r':\s*[(\[]?\s*($|\)|AND\b|OR\b)', q))] if hit]
-        return head + ('<p class=flash>✏️ Kết nối tốt, nhưng Graylog không chạy được từ khoá <code>%s</code>%s.\n'
+        if not err: err = ('<p class=flash id=serr>✏️ Kết nối tốt, nhưng Graylog không chạy được từ khoá <code>%s</code>%s.\n'
                        'Cách sửa: tìm nguyên văn thì bọc trong ngoặc kép: <code>"%s"</code> · tìm theo field: <code>field:giá_trị</code> · ghép điều kiện bằng AND / OR viết hoa.</p>' % (
                            E(q), ' — ' + ', '.join(tips) if tips else ' (sai cú pháp, hoặc truy vấn nặng quá 30 giây)', E(q.replace('"', '\\"'))))
     scope_in = ''.join('<input type=hidden name=%s value="%s">' % (k, E(v)) for k, v in [('name', name), ('sid', sid), ('app', app), ('tm', tm)])
@@ -807,7 +808,7 @@ def search_page(name, sid, title, app, tm, q):
 <div class=hr3><div class="tabs mdt"><button type=button data-md=t>Theo trace</button><button type=button data-md=a>Tất cả log</button><button type=button id=dbt>Dashboard</button></div><i class=vr></i><span id=cnt>%(nt)d trace · %(nl)d log đã tải</span><select id=tapp hidden style="flex:none;width:auto;max-width:260px" title="Chỉ xem log của một application trong số log đã tải"></select><span style="flex:1"></span>
 <span class=up>%(icl)s<span id=upd></span></span><button type=button class="b sm" id=rb title="Lấy log mới nhất với cùng phạm vi và từ khoá, giữ nguyên trace/log đang xem">%(irf)s Làm mới</button><select id=ar title="Tự làm mới sau mỗi khoảng thời gian"><option value=0>Tự động: Tắt<option value=5>Tự động: 5 giây<option value=10>Tự động: 10 giây<option value=15>Tự động: 15 giây<option value=30>Tự động: 30 giây</select></div></div>
 <form method=post action="%(b)s/ask" id=af hidden>%(scope)s<input type=hidden name=q><input type=hidden name=act></form>
-<div class=g3 id=g3>
+%(err)s<div class=g3 id=g3>
 <section class="pane lp"><div class=ph><div class=pr><h3>Trace</h3><span class=pill id=tc></span><span style="flex:1"></span><button type=button class=sm id=ts></button></div>
 <div class=fi>%(is)s<input id=tq placeholder="Lọc trace…" autocomplete=off></div><div class=tabs id=tfc></div></div>
 <div class=sc id=tl></div>
@@ -823,7 +824,7 @@ def search_page(name, sid, title, app, tm, q):
 <div class=bdy id=db></div></section>
 </div></div><section class=pane id=dash hidden></section>%(ft)s<template id=ic-copy>%(ic)s</template><template id=ic-sort>%(io)s</template><template id=ic-spark>%(ia)s</template>
 <script>const SC=%(sc)s</script><script>const D=%(data)s</script>""" % {
-        'n': E(name), 'b': B, 'nq': urllib.parse.quote(name), 'stt': E(title or 'Tất cả stream'), 'stn': 'Stream (%d)' % len(title.split(', ')) if title else 'Stream', 'stl': E((lambda p: p[0] + (' +%d' % (len(p) - 1) if len(p) > 1 else ''))((title or ('application ' + app if app else 'Tất cả stream')).split(', '))),
+        'err': err, 'n': E(name), 'b': B, 'nq': urllib.parse.quote(name), 'stt': E(title or 'Tất cả stream'), 'stn': 'Stream (%d)' % len(title.split(', ')) if title else 'Stream', 'stl': E((lambda p: p[0] + (' +%d' % (len(p) - 1) if len(p) > 1 else ''))((title or ('application ' + app if app else 'Tất cả stream')).split(', '))),
         'ily': ico('layers'), 'ical': ico('cal'), 'irf': ico('refresh'), 'po': ''.join('<option%s>%s' % (' selected' if p[0] == name else '', E(p[0])) for p in partners()),
         'to': ''.join('<option value="%s"%s>%s' % (E(v), ' selected' if v == tm else '', E(l)) for v, l in [(t, t) for t in TIMES] + ([] if tm in SECS else [(tm, tml(tm))]) + [('?', 'Tuỳ chọn từ – đến…')]),
         'sc': json.dumps({'tm': tm, 'secs': SECS.get(tm, 0), 'sid': sid.split(',') if sid else [], 'streams': (lambda u: sorted(get_streams(name, live=False) or [], key=lambda x: -u.get('s:' + x[1], 0)))(usage(name))}, ensure_ascii=False).replace('</', '<\\/'),
@@ -891,7 +892,7 @@ chat.onclick=e=>{const li=e.target.closest('h4+ul li'),c=e.target.closest('code.
 // ponytail: chỉ có lệnh /model; chọn bằng chuột, hoặc Enter rồi Tab + Enter
 const mm=document.createElement('div');mm.id='mm';mm.hidden=true;f.append(mm);
 function mdl(){const c=document.getElementById('cff'),v=t.value.trim().toLowerCase(),on=v[0]=='/'&&'/model'.startsWith(v);mm.hidden=!on;if(!on)return;
-  mm.innerHTML=document.querySelector('input[name=cfp]:checked').value!='claude'?'<small>Chỉ đổi được model khi nhà cung cấp AI là Claude (nút ⚙ góc trên phải).</small>'
+  mm.innerHTML=document.querySelector('input[name=cfp]:checked').value!='claude'?'<small>Chỉ đổi được model khi nhà cung cấp AI là Claude (Cài đặt: Cmd+, trong app, hoặc nút ⚙ góc trên phải).</small>'
     :'<small>Model AI, áp dụng từ câu kế tiếp</small>'+[...c.options].map(o=>`<button type=button data-m="${o.value}">${o.value==c.value?'✓ ':'   '}${o.text}</button>`).join('')}
 t.addEventListener('input',mdl);
 mm.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const c=document.getElementById('cff');
@@ -980,6 +981,32 @@ AIS = (('claude', 'Claude', 'qua Claude Code'), ('codex', 'OpenAI', 'qua Codex C
 
 
 # số phiên bản ở giữa chân trang (cuối nội dung, không trôi theo khi cuộn); trang ngắn thì body cao tối thiểu bằng cửa sổ (100px = margin 40+40 + padding 20)
+# Cmd+F: Graylog.app (WKWebView) không có sẵn ô tìm trong trang nên tự làm; trình duyệt thật (Windows) giữ nguyên Ctrl+F của nó.
+# Đang mở Chi tiết log thì chỉ tìm trong đó, không thì tìm cả trang. Enter / Shift+Enter: kết quả sau / trước, Esc: đóng.
+# ponytail: chỉ tìm chữ đang hiện (khối JSON đang thu gọn thì bỏ qua), tối đa 5000 chỗ khớp
+FIND = """<style>#serr{margin:0}#gf{position:fixed;top:10px;right:16px;z-index:99;display:flex;gap:2px;align-items:center;background:Canvas;border:1px solid #8886;border-radius:8px;padding:5px 6px;box-shadow:0 6px 20px #0008;font-size:13px}
+#gf[hidden]{display:none}#gf div{display:flex;align-items:center;border:1px solid #8886;border-radius:6px;padding:0 3px;background:#8881}#gf div:focus-within{border-color:#3b82f6}
+#gf input{width:200px;margin:0;border:0;background:none;outline:0;padding:5px 6px;font-size:13px;box-shadow:none}#gf span{min-width:112px;padding:0 8px;white-space:nowrap;font-variant-numeric:tabular-nums}#gf span.no{color:#e5484d}
+#gf button{border:0;background:none;color:inherit;font:13px ui-monospace,Menlo,monospace;padding:3px 6px;border-radius:5px;cursor:pointer;opacity:.75;min-width:0;margin:0}#gf button:hover{background:#8883;opacity:1}#gf button.on{background:#3b82f655;opacity:1;box-shadow:inset 0 0 0 1px #3b82f6}
+::highlight(gf){background:#f5b30166}::highlight(gfc){background:#ff8a00;color:#000}</style>
+<div id=gf hidden><div><input placeholder="Tìm" autocomplete=off spellcheck=false><button type=button title="Phân biệt hoa thường">Aa</button><button type=button title="Khớp nguyên từ"><u>ab</u></button><button type=button title="Biểu thức chính quy (regex)">.*</button></div><span></span><button type=button title="Kết quả trước (Shift+Enter)">↑</button><button type=button title="Kết quả sau (Enter)">↓</button><button type=button title="Đóng (Esc)">✕</button></div>
+<script>if(!/Safari|Firefox/.test(navigator.userAgent)&&window.Highlight){const gf=document.getElementById('gf'),inp=gf.querySelector('input'),lab=gf.querySelector('span'),bs=gf.querySelectorAll('button');let rs=[],i=0;
+const root=()=>{const d=document.getElementById('dp');return d&&!d.hidden?d:document.body};
+const show=()=>{CSS.highlights.set('gfc',new Highlight(...(rs[i]?[rs[i]]:[])));lab.textContent=inp.value?(rs.length?i+1+' / '+rs.length:'Không có kết quả'):'';lab.className=inp.value&&!rs.length?'no':'';if(rs[i])rs[i].startContainer.parentElement.scrollIntoView({block:'center'})};
+const scan=()=>{rs=[];let re=null,q=inp.value,n;if(q)try{q=bs[2].classList.contains('on')?q:q.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\$&');re=new RegExp(bs[1].classList.contains('on')?'\\\\b(?:'+q+')\\\\b':q,bs[0].classList.contains('on')?'g':'gi')}catch(e){}
+  const w=document.createTreeWalker(root(),4);
+  while(re&&(n=w.nextNode())&&rs.length<5000){const p=n.parentElement;if(gf.contains(p)||/SCRIPT|STYLE|TEMPLATE/.test(p.tagName)||!p.getClientRects().length)continue;
+    for(const m of n.data.matchAll(re)){if(!m[0])continue;const r=new Range();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);rs.push(r)}}
+  CSS.highlights.set('gf',new Highlight(...rs))};
+const go=d=>{const k=i;scan();i=rs.length?(k+d+rs.length)%rs.length:0;show()},end=()=>{gf.hidden=true;CSS.highlights.delete('gf');CSS.highlights.delete('gfc')};
+inp.oninput=()=>{scan();i=0;show()};for(const k of[0,1,2])bs[k].onclick=()=>{bs[k].classList.toggle('on');inp.oninput();inp.focus()};bs[3].onclick=()=>go(-1);bs[4].onclick=()=>go(1);bs[5].onclick=end;
+inp.onkeydown=e=>{e.stopPropagation();if(e.key=='Enter'){e.preventDefault();go(e.shiftKey?-1:1)}if(e.key=='Escape')end()};
+// Graylog.app gọi glFind() từ menu Edit > Find… (Cmd+F): phím tắt của menu luôn tới nơi, còn keydown trong trang thì không chắc
+window.glFind=()=>{gf.hidden=false;
+  inp.focus();inp.select();go(0);
+  const r=root(),c=r.getBoundingClientRect(),h=r.firstElementChild;gf.style.top=(r==document.body?10:(h?h.getBoundingClientRect().bottom:c.top)+6)+'px';gf.style.right=(r==document.body?16:innerWidth-c.right+18)+'px';   // đang mở Chi tiết log -> ô tìm nằm ngay góc trên phải khung đó
+};addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&!e.altKey&&(e.code=='KeyF'||e.key.toLowerCase()=='f')){e.preventDefault();glFind()}},true)}</script>"""
+
 VFT = '<style>body{padding-bottom:20px;position:relative;min-height:calc(100vh - 100px)}</style><small style="position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:11px;opacity:.45;pointer-events:none;z-index:1">Graylog v%s</small>' % VERSION
 
 
@@ -998,7 +1025,7 @@ def gear():   # nút bánh răng góc trên phải ở mọi màn hình: chọn 
 #cfc{width:100%%;box-sizing:border-box;font:13px ui-monospace,monospace;padding:8px 10px;border:1px solid #8888;border-radius:8px;background:none;color:inherit}
 #cfh{white-space:pre-wrap;font:12px/1.6 ui-monospace,monospace;border:1px solid #8885;border-radius:8px;padding:10px 12px;margin:12px 0 0;overflow:auto;user-select:text;-webkit-user-select:text}#cfh:empty{display:none}#cfd i{font-style:normal;font-size:12px;margin-left:auto}#cfd i.y{color:#2a9d5c}#cfd i.n{color:#d98a1c}
 #cfo{white-space:pre-wrap;font-size:13px;max-height:9em;overflow:auto;margin:12px 0 0}#cfo:empty{display:none}#cfd .cfb{display:flex;gap:10px;margin-top:16px}#cfd .cfb button{font:inherit;padding:7px 14px;border-radius:8px;cursor:pointer}#cft{display:flex;gap:14px;align-items:baseline;margin-top:14px;padding-top:12px;border-top:1px solid #8884}#cfd #cft label{margin:0;gap:6px}</style>
-<button id=cfg type=button title="Cài đặt AI: chọn nhà cung cấp" aria-label="Cài đặt AI">⚙</button>
+<button id=cfg type=button title="Cài đặt AI: chọn nhà cung cấp" aria-label="Cài đặt AI">⚙</button><script>/* Graylog.app: mở cài đặt bằng menu Graylog > Settings… (Cmd+,) nên ẩn nút; bản trình duyệt (Windows) vẫn hiện */if(!/Safari|Firefox/.test(navigator.userAgent))document.getElementById("cfg").hidden=true</script>
 <dialog id=cfd><h3>Cài đặt AI</h3><small>Phần "Phân tích với AI" sẽ hỏi nhà cung cấp chọn ở đây, qua công cụ dòng lệnh của họ trên máy này. App không giữ API key nào.</small>
 %s<input id=cfc value="%s" placeholder="vd: ollama run llama3" spellcheck=false hidden>
 <label id=cffl><b>Model</b><select id=cff style="font:inherit">%s</select></label>
@@ -1050,7 +1077,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def page(self, body, code=200):
-        if body.startswith(CSS): body += VFT + gear() + (upd() if UPD else '')   # trang đầy đủ nào cũng có nút bánh răng, và thẻ "Có bản mới" nếu có
+        if body.startswith(CSS): body += FIND + VFT + gear() + (upd() if UPD else '')   # trang đầy đủ nào cũng có nút bánh răng, và thẻ "Có bản mới" nếu có
         b = body.encode()
         self.send_response(code); self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
@@ -1177,6 +1204,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if g('act') != 'ai' and not g('auto'): searches(g('name'), [sid, title, g('app') if not sid else '', tm, g('q')])
             if g('act') != 'ai':
                 out = search_page(g('name'), sid, title, g('app'), tm, g('q'))
+                if g('auto') and 'id=serr' in out: return self.page('', 502)   # làm mới tại chỗ gặp lỗi: giữ dữ liệu đang xem, chỉ báo "Làm mới lỗi"
                 if g('_t') and not g('auto'):
                     PAGES[raw] = out
                     while len(PAGES) > 5: PAGES.pop(next(iter(PAGES)))   # ponytail: giữ 5 trang gần nhất trong RAM
