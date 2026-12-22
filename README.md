@@ -4,14 +4,18 @@
 
 Trang giới thiệu: https://linhmai.online/graylog
 
-![Dashboard](docs/img/dashboard.png)
+![Cây API của một request](docs/img/trace.png)
 
 ## Tính năng
 
 - **Nhiều đối tác**: mỗi đối tác một địa chỉ Graylog và tài khoản riêng; mật khẩu nằm trong Keychain (macOS) hoặc Credential Manager (Windows), không nằm trong file nào.
-- **Tìm log theo trace**: gom các log cùng trace id thành một lượt gọi, thấy từng bước qua từng service, thời lượng và kết quả cuối.
+- **Tìm log theo request**: gom các log cùng trace id thành một request; bảng kết quả cho thấy API, trạng thái, thời lượng, số dịch vụ và số log lỗi.
+- **Cây API**: mở một request để xem API nào gọi API nào, mất bao lâu, bước nào lỗi; đổi được sang Timeline hoặc Danh sách.
+- **Xem luồng**: tìm đúng ID đó trên mọi dịch vụ của đối tác, không giới hạn trong stream đang chọn.
+- **Log gốc, Log lân cận**: xem đủ field của một bản ghi, hoặc các log ngay trước và sau nó.
 - **Dán link log**: dán link một log của Graylog (`…/messages/<index>/<id>`) là mở toàn bộ trace của log đó, tự chọn đúng đối tác theo địa chỉ trong link.
-- **Dashboard**: số call, lỗi nghiệp vụ, lỗi hệ thống, % lỗi, lần gọi gần nhất và số call chậm theo từng API; biểu đồ theo thời gian và theo application; mục "Lỗi là gì" gộp lỗi theo câu báo lỗi, cho biết application và API nào bị; sắp xếp nhiều cột; bấm một con số để mở đúng các log đó.
+- **Đã lưu**: lưu bộ lọc hay dùng, xem lại lịch sử tìm kiếm và hội thoại AI.
+- **Dashboard**: số log API, lỗi nghiệp vụ, lỗi kỹ thuật, % lỗi, lần gọi gần nhất và số log chậm theo từng API; biểu đồ theo thời gian và theo application; mục "Lỗi là gì" gộp lỗi theo câu báo lỗi, cho biết application và API nào bị; sắp xếp nhiều cột; bấm một con số để mở đúng các log đó.
 - **Phân tích với AI** (tuỳ chọn): đặt câu hỏi bằng tiếng Việt về một trace hoặc một sự cố.
 - **Mở Graylog**: mở trang Graylog của đối tác và tự đăng nhập (macOS).
 
@@ -21,7 +25,9 @@ Hướng dẫn dùng từng màn hình: [docs/huong-dan.md](docs/huong-dan.md).
 |---|---|
 | ![Đối tác](docs/img/doi-tac.png) | ![Tìm log](docs/img/tim-log.png) |
 
-![Theo trace](docs/img/trace.png)
+![Kết quả tìm kiếm](docs/img/ket-qua.png)
+
+![Dashboard](docs/img/dashboard.png)
 
 Ảnh chụp dùng dữ liệu giả (`docs/demo/gl.py`).
 

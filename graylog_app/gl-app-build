@@ -15,7 +15,9 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns -o $new/Contents/Resources/Graylog.icns $w/Graylog.iconset
 
-cat > $new/Contents/Info.plist <<'EOF'
+version=$(sed -n "s/^VERSION = '\([^']*\)'.*/\1/p" "$here/gl-ui.py")
+[[ "$version" == <->.<->.<-> ]] || exit 1
+cat > $new/Contents/Info.plist <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -24,7 +26,8 @@ cat > $new/Contents/Info.plist <<'EOF'
   <key>CFBundleExecutable</key><string>Graylog</string>
   <key>CFBundleIconFile</key><string>Graylog</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$version</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>Graylog mở tab trong Chrome và tự điền đăng nhập cho đối tác bạn chọn.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>

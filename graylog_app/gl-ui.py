@@ -13,7 +13,7 @@ if WIN and os.path.basename(PY).lower() == 'pythonw.exe': PY = os.path.join(os.p
 # mọi việc thật do gl.py nằm cạnh file này làm (tham số đầu của dòng lệnh là đường dẫn gl cũ, không còn dùng)
 GL = [PY] + (['-X', 'utf8'] if WIN else []) + [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gl.py')]
 NOWIN = {'creationflags': 0x08000000} if WIN else {}   # không nháy cửa sổ đen trên Windows
-VERSION = '1.1.4'   # số phiên bản duy nhất: pyproject đọc dòng này; ra bản mới = sửa số ở đây rồi tạo release v<số> trên GitHub
+VERSION = '2.0.0'   # số phiên bản duy nhất: pyproject đọc dòng này; ra bản mới = sửa số ở đây rồi tạo release v<số> trên GitHub
 CONF = os.path.expanduser('~/.config/gl')
 SEP = '   —   '
 SECS = {'15 phút': 900, '1 giờ': 3600, '2 giờ': 7200, '6 giờ': 21600, '24 giờ': 86400, '7 ngày': 604800}
@@ -42,44 +42,156 @@ TOK = secrets.token_urlsafe(16)   # nằm trong mọi đường dẫn: trang web
 B = '/' + TOK
 E = html.escape
 
+
+def js(obj):
+    # JSON nhúng trong <script>. Log có "<!--" rồi "<script" (trang lỗi HTML bị cắt) khiến trình duyệt
+    # không đóng thẻ script nữa và cả trang kết quả trắng trơn, nên thoát mọi dấu <.
+    return json.dumps(obj, ensure_ascii=False).replace('<', '\\u003c')
+
 CSS = """<meta charset=utf-8><style>
-/* bảng màu sáng / tối. ponytail: light-dark() cần Safari 17.5+ / Chrome 123+; máy cũ hơn thì chữ màu về màu chữ thường */
-:root{color-scheme:light dark;--bg:light-dark(#eef1f5,Canvas);--sf:light-dark(#fff,#8881);--bl:light-dark(#1d5fd6,#5b93ff);--rd:light-dark(#c62a2f,#ff6369);--am:light-dark(#9a5b00,#ffc53d);--gn:light-dark(#18794e,#3dd68c);--pu:light-dark(#6d3fc4,#a56bff)}
+:root{color-scheme:light dark}
 body{background:var(--bg);font:15px/1.5 -apple-system,sans-serif;max-width:760px;margin:40px auto;padding:0 20px}
-a{color:#2f6fed}
-.card{display:flex;align-items:center;gap:12px;border:1px solid #8885;border-radius:10px;padding:14px 16px;margin:10px 0}
+a{color:var(--bl)}
+.card{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:10px 0}
 .card .i{flex:1;min-width:0}.card small{display:block;opacity:.65;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card form{margin:0}
-button,.btn{font:inherit;padding:7px 14px;border:1px solid #8888;border-radius:8px;background:none;color:inherit;cursor:pointer;text-decoration:none;white-space:nowrap}
-.p{background:#2f6fed;border-color:#2f6fed;color:#fff;font-weight:600}.d{color:#d33}
-.nav .r{margin-left:auto}.nav{position:sticky;top:0;z-index:9;display:flex;gap:8px;padding:10px 0;margin:-40px 0 10px;background:var(--bg);border-bottom:1px solid #8885}
-.flash{white-space:pre-wrap;border-left:4px solid #2f6fed;background:#2f6fed1a;padding:10px 14px;border-radius:6px}
+button,.btn{font:inherit;padding:7px 14px;border:1px solid var(--edge);border-radius:8px;background:none;color:inherit;cursor:pointer;text-decoration:none;white-space:nowrap}
+.p{background:var(--action);border-color:var(--action);color:var(--ink);font-weight:600}.d{color:var(--rd)}
+.nav .r{margin-left:auto}.nav{position:sticky;top:0;z-index:9;display:flex;gap:8px;padding:10px 0;margin:-40px 0 10px;background:var(--bg);border-bottom:1px solid var(--line)}
+.flash{white-space:pre-wrap;border-left:4px solid var(--bl);background:var(--tint);padding:10px 14px;border-radius:6px}
 label{display:block;margin:14px 0 5px;font-weight:600}
-input,select,textarea{font:inherit;width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #8888;border-radius:8px;background:none;color:inherit}
-.box{border:1px solid #8885;border-radius:10px;padding:4px 16px 16px;margin:18px 0}
+input,select,textarea{font:inherit;width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid var(--edge);border-radius:8px;background:none;color:inherit}
+.box{border:1px solid var(--line);border-radius:10px;padding:4px 16px 16px;margin:18px 0}
 summary{cursor:pointer;font-weight:600;padding:10px 0}
 .row{margin-top:18px;display:flex;gap:10px}
-#l{border:1px solid #8888;border-radius:8px;margin-top:4px;box-shadow:0 6px 18px #0003}#l:empty{display:none}
-#l div{padding:8px 12px;cursor:pointer}#l div:hover{background:#2f6fed33}#l .a{color:#2f6fed;border-top:1px solid #8884}
-.m{border-top:1px solid #8885;padding:8px 0}.m .h{display:flex;justify-content:space-between;font-weight:700}.m .h span{font-weight:400;opacity:.7}
+#l{border:1px solid var(--edge);border-radius:8px;margin-top:4px;box-shadow:0 6px 18px #0003}#l:empty{display:none}
+#l div{padding:8px 12px;cursor:pointer}#l div:hover{background:var(--tint)}#l .a{color:var(--bl);border-top:1px solid var(--line)}
+.m{border-top:1px solid var(--line);padding:8px 0}.m .h{display:flex;justify-content:space-between;font-weight:700}.m .h span{font-weight:400;opacity:.7}
 .m pre{margin:4px 0 0;font:12.5px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;max-height:22em;overflow:auto}
 .wide{max-width:1200px}
-#ld{position:fixed;top:0;left:0;z-index:99;height:3px;width:30vw;background:#2f6fed;border-radius:3px;display:none;animation:ld 1s linear infinite}
+#ld{position:fixed;top:0;left:0;z-index:99;height:3px;width:30vw;background:var(--bl);border-radius:3px;display:none;animation:ld 1s linear infinite}
 @keyframes ld{from{transform:translateX(-30vw)}to{transform:translateX(100vw)}}@keyframes sp{to{transform:rotate(360deg)}}
 html.ld #ld{display:block}html.ld{cursor:progress}html.ld .btn,html.ld button{pointer-events:none;opacity:.55}html.ld .going{opacity:1}
-#ait{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:99;padding:12px 20px;border-radius:12px;background:#2f6fed;color:#fff;font-weight:600;font-size:14px;box-shadow:0 8px 30px #000a;white-space:nowrap}
+#ait{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:99;padding:12px 20px;border-radius:12px;background:var(--action);color:var(--ink);font-weight:600;font-size:14px;box-shadow:0 8px 30px #000a;white-space:nowrap}
 .going::after{content:"";display:inline-block;width:.75em;height:.75em;margin-left:8px;vertical-align:-1px;border:2px solid currentColor;border-right-color:transparent;border-radius:9px;animation:sp .6s linear infinite}
 .ctx{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 4px;font-size:13px}
-.ctx span{padding:3px 11px;border-radius:99px;background:#8882;border:1px solid #8884;white-space:nowrap}
-.ctx span:first-child{background:#2f6fed;border-color:#2f6fed;color:#fff;font-weight:600}
+.ctx span{padding:3px 11px;border-radius:99px;background:var(--hover);border:1px solid var(--line);white-space:nowrap}
+.ctx span:first-child{background:var(--action);border-color:var(--action);color:var(--ink);font-weight:600}
 </style><div id=ld></div><script>
 (()=>{const H=document.documentElement;let tm,iv;
 const on=(el,ai)=>{H.classList.add('ld');el&&el.classList.add('going');clearTimeout(tm);tm=setTimeout(off,ai?600000:60000);
 if(ai){const t=document.createElement('div'),t0=Date.now();t.id='ait';document.body.append(t);(t.f=()=>{t.textContent='AI đang đọc log và phân tích… '+Math.round((Date.now()-t0)/1000)+' giây (thường 30 giây – vài phút, cứ để yên)'})();iv=setInterval(t.f,1000)}};
 const off=()=>{clearInterval(iv);document.querySelectorAll('#ait').forEach(e=>e.remove());H.classList.remove('ld');document.querySelectorAll('.going').forEach(e=>e.classList.remove('going'))};
 addEventListener('pageshow',off);
-addEventListener('click',e=>{const a=e.target.closest('a[href]');if(a&&(!e.defaultPrevented||a.getAttribute('onclick')))on(a)});
-addEventListener('submit',e=>{if(!e.defaultPrevented){const s=e.submitter,a=e.target.elements.act;let n=e.target.elements._t;if(!n){n=document.createElement('input');n.type='hidden';n.name='_t';e.target.append(n)}n.value=Date.now();on(s,(s&&s.value=='ai')||(a&&a.value=='ai'))}});})();
+// Keep the log DOM and its scroll position alive. All AI posts reuse one named
+// frame in this workspace. Only the outer page owns the navigation bar.
+const embedded=window.frameElement?.id==='aiFrame';
+if(embedded)H.classList.add('aiEmbedded');
+let pane,frame,waiting,previous;
+const nav=()=>document.getElementById('navAI');
+function showAI(load=false){
+  if(!pane){
+    pane=document.createElement('section');
+    pane.id='aiPane';pane.setAttribute('aria-label','Hội thoại AI');
+    pane.innerHTML='<div role=status id=aiPending>Đang mở hội thoại AI…</div><iframe id=aiFrame title="Hội thoại AI"></iframe>';
+    frame=pane.querySelector('iframe');
+    frame.name='glAI_'+crypto.getRandomValues(new Uint32Array(3)).join('_');
+    waiting=pane.firstElementChild;
+    frame.onload=()=>{
+      const doc=frame.contentDocument;
+      if(!doc){waiting.textContent='Không tải được hội thoại. Hãy quay về Tra log và thử lại.';return}
+      if(frame.contentWindow.location.href==='about:blank')return;
+      waiting.hidden=true;
+      if(doc.querySelector('.conversation'))sessionStorage[nav().href]=frame.contentWindow.location.pathname;
+      else sessionStorage.removeItem(nav().href);
+      if(!pane.hidden)frame.contentWindow.focus();
+    };
+    document.body.append(pane);
+    new MutationObserver(()=>{
+      if(frame.contentDocument)frame.contentDocument.documentElement.style.colorScheme=H.style.colorScheme;
+    }).observe(H,{attributes:true,attributeFilter:['style']});
+  }
+  if(!document.body.classList.contains('inAI')){
+    previous=document.querySelector('.workspace .active');
+    previous?.classList.remove('active');
+    nav().classList.add('active');
+    nav().setAttribute('aria-current','page');
+    document.body.classList.add('inAI');
+    document.getElementById('more')?.removeAttribute('open');
+    pane.hidden=false;
+    for(const el of document.querySelectorAll('body > :is(.hd,.lay,.library,#g3,#dash,.top,.pop,#gf)'))el.inert=true;
+  }
+  if(load){waiting.textContent='Đang mở hội thoại AI…';waiting.hidden=false}
+  else frame.contentWindow.focus();
+  return frame;
+}
+function leaveAI(){
+  pane.hidden=true;
+  document.body.classList.remove('inAI');
+  nav().classList.remove('active');
+  nav().removeAttribute('aria-current');
+  previous?.classList.add('active');
+  for(const el of document.querySelectorAll('body > :is(.hd,.lay,.library,#g3,#dash,.top,.pop,#gf)'))el.inert=false;
+}
+addEventListener('click',e=>{
+  if(embedded||e.metaKey||e.ctrlKey||e.shiftKey||e.defaultPrevented)return;
+  const link=e.target.closest('a,button');
+  if(!link)return;
+  if(link===nav()){
+    e.preventDefault();
+    if(frame){showAI();return}
+    const recent=sessionStorage[link.href];
+    const base=link.pathname.slice(0,-4)+'/c/'+new URL(link.href).searchParams.get('name')+'/';
+    showAI(true).contentWindow.location.replace(recent?.startsWith(base)?recent:link.href);
+    return;
+  }
+  if(frame&&!pane.hidden&&link.closest('.workspace')&&link.matches('#navSearch,#navDash,#navSaved')){
+    leaveAI();
+    if(link===previous){
+      e.preventDefault();e.stopImmediatePropagation();link.focus();
+      return;
+    }
+  }
+  if(link.tagName==='A'&&link.origin===location.origin&&link.pathname.split('/')[2]==='c'&&nav()){
+    e.preventDefault();
+    showAI(true).contentWindow.location.replace(link.href);
+  }
+},true);
+addEventListener('click',e=>{
+  const a=e.target.closest('a[href]');
+  if(!a||(e.defaultPrevented&&!a.getAttribute('onclick')))return;
+  if(a.target!=='_blank'&&!e.metaKey&&!e.ctrlKey)on(a);
+});
+addEventListener('submit',e=>{
+  if(e.defaultPrevented)return;
+  const form=e.target,s=e.submitter;
+  const act=s?.name==='act'?s.value:form.elements.namedItem('act')?.value;
+  let stamp=form.elements.namedItem('_t');
+  if(!stamp){stamp=document.createElement('input');stamp.type='hidden';stamp.name='_t';form.append(stamp)}
+  stamp.value=Date.now();
+  if(act==='ai'&&!embedded&&nav()){
+    form.target=showAI(true).name;
+    return;
+  }
+  // A trace link in an answer still opens its own log workspace.
+  if(act==='process'&&form.id==='sf'){
+    if(embedded){
+      e.preventDefault();
+      const copy=parent.document.importNode(form,true);
+      copy.querySelector('button').value='process';
+      copy.elements.q.value=form.elements.q.value;
+      parent.document.body.append(copy);
+      copy.requestSubmit(copy.querySelector('button'));
+      copy.remove();
+      return;
+    }
+    form.target='_blank';
+    return;
+  }
+  form.target='_self';
+  on(s,act==='ai');
+});
+})();
 </script>"""
 
 
@@ -118,26 +230,26 @@ PCSS = """<style>
 body{max-width:1240px}.ic{width:1.15em;height:1.15em;vertical-align:-.2em;flex:none}
 .lay{display:grid;gap:18px;align-items:start}.lay.on{grid-template-columns:minmax(0,1fr) 370px}
 @media(max-width:860px){.lay.on{grid-template-columns:1fr}}
-.ls,.pn{border:1px solid #8884;border-radius:14px;background:var(--sf);padding:24px}
+.ls,.pn{border:1px solid var(--line);border-radius:14px;background:var(--sf);padding:24px}
 .ey{font-size:12px;font-weight:600;letter-spacing:.08em;opacity:.6;text-transform:uppercase}
 .ls h1,.pn h2{margin:4px 0 2px;font-size:28px}.pn h2{font-size:22px;margin-top:0}.sub{margin:0;opacity:.65}
-.pill{display:inline-block;margin:12px 0 0;padding:3px 12px;border-radius:99px;background:#8882;border:1px solid #8884;font-size:13px;font-weight:600}
+.pill{display:inline-block;margin:12px 0 0;padding:3px 12px;border-radius:99px;background:var(--hover);border:1px solid var(--line);font-size:13px;font-weight:600}
 .bar{display:flex;gap:12px;margin:16px 0}.bar .sw{flex:1;position:relative}.bar .sw .ic{position:absolute;left:12px;top:11px;opacity:.6}.bar input{padding-left:38px}
-.tbl{border:1px solid #8884;border-radius:12px}.tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:16px;align-items:center;padding:12px 16px;border-top:1px solid #8883}
-.tr.hd{border:0;background:#8881;border-radius:12px 12px 0 0;font-size:12px;font-weight:600;letter-spacing:.06em;opacity:.65;text-transform:uppercase}.tr[hidden]{display:none}
+.tbl{border:1px solid var(--line);border-radius:12px}.tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:16px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
+.tr.hd{border:0;background:var(--hover);border-radius:12px 12px 0 0;font-size:12px;font-weight:600;letter-spacing:.06em;opacity:.65;text-transform:uppercase}.tr[hidden]{display:none}
 .nm{display:flex;align-items:center;gap:12px;font-weight:600;min-width:0}.nm span:last-child{overflow:hidden;text-overflow:ellipsis}
-.av{width:36px;height:36px;border-radius:8px;background:#2f6fed33;color:var(--bl);display:grid;place-items:center;font-size:13px;flex:none}
+.av{width:36px;height:36px;border-radius:8px;background:var(--tint);color:var(--bl);display:grid;place-items:center;font-size:13px;flex:none}
 .cn{min-width:0;font:13px ui-monospace,Menlo,monospace}.cn div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cn small{display:block;font:13px -apple-system,sans-serif;opacity:.6;margin-top:2px}
 .ac{display:flex;gap:8px;align-items:center;min-width:262px}.ac form{margin:0}.ac .btn,.ac button{display:inline-flex;gap:7px;align-items:center}
-.mn{position:relative}.mn summary{list-style:none;padding:7px 12px;font-weight:400}.mn summary::-webkit-details-marker{display:none}.mn[open] summary{border-color:#2f6fed}
-.mnu{position:absolute;right:0;top:calc(100% + 6px);z-index:5;min-width:190px;padding:6px;border:1px solid #8886;border-radius:10px;background:Canvas;box-shadow:0 10px 30px #0006}
+.mn{position:relative}.mn summary{list-style:none;padding:7px 12px;font-weight:400}.mn summary::-webkit-details-marker{display:none}.mn[open] summary{border-color:var(--bl)}
+.mnu{position:absolute;right:0;top:calc(100% + 6px);z-index:5;min-width:190px;padding:6px;border:1px solid var(--edge);border-radius:10px;background:var(--sf);box-shadow:0 10px 30px #0006}
 .mnu a,.mnu button{display:flex;gap:10px;align-items:center;width:100%;padding:8px 10px;border:0;border-radius:6px;color:inherit;text-decoration:none;box-sizing:border-box}
-.mnu a:hover,.mnu button:hover{background:#8882}.mnu .d{color:#e5484d}
-.ft{padding:12px 16px;border-top:1px solid #8883;font-size:13px;opacity:.6}
+.mnu a:hover,.mnu button:hover{background:var(--hover)}.mnu .d{color:var(--rd)}
+.ft{padding:12px 16px;border-top:1px solid var(--line);font-size:13px;opacity:.6}
 .pn{position:sticky;top:16px}.pn .x{float:right;border:0;padding:4px;opacity:.7}.pn small.h{display:block;margin-top:5px;font-size:12.5px;opacity:.6}
 .pw{position:relative}.pw input{padding-right:44px}.pw button{position:absolute;right:4px;top:4px;border:0;padding:6px 8px;opacity:.7}
 .ck{display:flex;gap:12px;align-items:center;margin-top:18px;font-size:13.5px}.ck button{display:inline-flex;gap:8px;align-items:center}.ck span{opacity:.75}.ck .ok{color:var(--gn);opacity:1}.ck .no{color:var(--rd);opacity:1}
-.end{display:flex;justify-content:flex-end;gap:10px;margin-top:24px;padding-top:16px;border-top:1px solid #8883}
+.end{display:flex;justify-content:flex-end;gap:10px;margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
 </style>"""
 
 
@@ -151,36 +263,96 @@ def partner_form(old):
 <label>Tài khoản</label><input name=user value="@USER@" placeholder="Nhập tên đăng nhập" required>
 <label>Mật khẩu</label><div class=pw><input name=pw type=password @PW@><button type=button title="Hiện / ẩn mật khẩu" onclick="(async()=>{const i=this.previousElementSibling,o=pf.elements.old.value;if(!i.value&&o){i.value=await(await fetch('@B@/pw',{method:'POST',body:new URLSearchParams({name:o})})).text();i.type='text'}else i.type=i.type=='password'?'text':'password'})()">@EYE@</button></div>
 <div class=ck><button type=button id=tb>@PLUG@ Kiểm tra kết nối</button><span id=ts>Chưa kiểm tra kết nối</span></div>
-<div class=end>@CANCEL@<button class=p>Lưu đối tác</button></div></form></aside>
+<div class=end>@CANCEL@<button class=p>Lưu thay đổi</button></div></form></aside>
 <script>tb.onclick=async()=>{ts.className='';ts.textContent='Đang kiểm tra…';tb.disabled=true;
 try{const t=await(await fetch('@B@/test',{method:'POST',body:new URLSearchParams(new FormData(pf))})).text();ts.textContent=t;ts.className=t[0]=='✓'?'ok':'no'}
 catch(e){ts.textContent='✕ Không gọi được app';ts.className='no'}tb.disabled=false}</script>"""
     for k, v in [('@X@', close % ('x', '', ico('x')) if not old else close % (' x', '', ico('x'))),
                  ('@CANCEL@', close % ('', '', 'Hủy')), ('@HID@', '' if old or not partners() else ' hidden'),
-                 ('@TITLE@', 'Sửa %s' % E(old) if old else 'Thêm đối tác'), ('@OLD@', E(old)), ('@N@', E(cur[0])), ('@U@', E(cur[1])),
+                 ('@TITLE@', 'Sửa kết nối' if old else 'Thêm đối tác'), ('@OLD@', E(old)), ('@N@', E(cur[0])), ('@U@', E(cur[1])),
                  ('@USER@', E(cur[2])), ('@PW@', 'placeholder="để trống = giữ nguyên"' if old else 'required'),
                  ('@EYE@', ico('eye')), ('@PLUG@', ico('plug')), ('@B@', B)]:
         h = h.replace(k, v)
     return h
 
 
+
+def asset(filename):
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), filename), encoding='utf-8') as f:
+        return f.read()
+
+
+THEME = '<style>' + asset('gl-workspace.css') + '</style>'
+EXPLORER = asset('gl-explorer.js')
+
+
+def navigation(name='', view='connections'):
+    """Thanh điều hướng chung. Mỗi tab giữ nguyên đối tác, không tự chuyển sang máy chủ khác."""
+    home = B + '/ask?name=' + urllib.parse.quote(name) if name else B
+    links = ''
+    if name:
+        links = f"""<a class="{'active' if view in ('lookup', 'results') else ''}" id=navSearch href="{home}">Tra log</a>
+        <form action="{B}/ask" method=post><input type=hidden name=name value="{E(name)}"><input type=hidden name=act value=dashboard>
+        <input type=hidden name=tm value="15 phút"><button id=navDash type=submit>Dashboard</button></form>
+        <a class="{'active' if view == 'saved' else ''}" id=navSaved href="{home}&amp;view=saved">Đã lưu</a>
+        <a id=navAI class="{'active' if view in ('chat','ai') else ''}" href="{home}&amp;view=ai">{ico('spark')} Hội thoại AI</a>"""
+    return THEME + f"""<header class=workspace data-view="{view}">
+    <a href="{B}" class=brand title="Quản lý kết nối"><i></i>Graylog</a>
+    <a href="{B}" class=host title="Đổi đối tác">{E(name) or 'Kết nối'} ▾</a>
+    {links}<span class=spacer></span><span id=tools></span>
+    <button type=button id=settings aria-label="Cài đặt" title="Cài đặt" onclick="document.getElementById('cfg').click()">⚙</button></header>"""
+
+
+def library(name):
+    home = B + '/ask?name=' + urllib.parse.quote(name)
+    saved = rerun(name, [x + [''] for x in favs(name)], FAVX)
+    recent = rerun(name, searches(name))
+    chats = ''.join(history(name))
+    return CSS + PCSS + ACSS + navigation(name, 'saved') + f"""<title>Graylog — {E(name)}</title>
+    <main class=library><div class=sectionTitle><h1>Bộ lọc đã lưu</h1><a class="p btn" href="{home}">+ Tạo bộ lọc</a></div>
+    <input type=search id=filterSaved placeholder="Tìm bộ lọc, dịch vụ hoặc hội thoại…" aria-label="Tìm trong thư viện">
+    <a class="btn libraryHost" href="{B}">{E(name)} ▾</a>
+    <div class=filterHeader><span>Tên bộ lọc</span><span>Dịch vụ</span><span>Thời gian</span></div>
+    <div class=savedList>{saved}</div><p class=emptyNote>Chưa có bộ lọc phù hợp. Bấm Lưu bộ lọc trên trang kết quả để lưu.</p>
+    <h2>Lịch sử</h2><div class=rt><button class=on id=finds>Tìm kiếm</button><button id=talks>Hội thoại AI</button></div>
+    <div id=recent>{recent}</div><p class=emptyNote>Không có tìm kiếm phù hợp.</p>
+    <div id=talkList hidden>{chats}</div><p class=emptyNote>Không có hội thoại phù hợp.</p></main>""" + """
+    <script>
+    const byId=id=>document.getElementById(id);
+    for(const key of ['finds','talks'])byId(key).onclick=()=>{
+      byId('recent').hidden=key!='finds';byId('talkList').hidden=key!='talks';
+      for(const id of ['finds','talks'])byId(id).classList.toggle('on',key==id);
+    };
+    byId('filterSaved').oninput=e=>{
+      for(const item of document.querySelectorAll('.library form,.library a.h'))
+        item.hidden=!item.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase())
+    };
+    </script>"""
+
 def main_page(msg, edit):
     ps = partners()
-    rows = ''.join("""<div class=tr><div class=nm><span class=av>%(av)s</span><span>%(n)s</span></div>
+    rows = ''.join("""<div class="tr %(selected)s"><a class=nm href="%(b)s/ask?name=%(q)s"><span class=av>%(av)s</span><span>%(n)s</span></a>
 <div class=cn><div title="%(u)s">%(host)s</div><small>%(iu)s %(user)s</small></div>
-<div class=ac><a class=btn href="%(b)s/ask?name=%(q)s">%(is)s Tìm log</a>
+<div class=ac><span class=chosen>● Đang chọn</span>
 <form method=post action="%(b)s/open"><input type=hidden name=name value="%(n)s"><button title="Mở Graylog trên trình duyệt">%(io)s</button></form>
 <details class=mn><summary class=btn title="Thao tác khác">%(id)s</summary><div class=mnu><a href="%(b)s?edit=%(q)s">%(ie)s Chỉnh sửa</a>
 <form method=post action="%(b)s/rm" onsubmit="return confirm('Xoá hẳn %(n)s?')"><input type=hidden name=name value="%(n)s"><button class=d>%(it)s Xóa đối tác</button></form></div></details></div>
 </div>""" % {'b': B, 'n': E(n), 'u': E(u), 'user': E(user), 'q': urllib.parse.quote(n), 'host': E(re.sub(r'^https?://', '', u).rstrip('/')),
-             'av': E(''.join(w[0] for w in re.split(r'[._-]+', n) if w)[:2].upper() if re.search(r'[._-]', n) else n[:2].upper()),
+             'av': E(n[:1].upper()), 'selected': 'selected' if n == edit else '',
              'is': ico('search'), 'io': ico('out'), 'id': ico('dots'), 'ie': ico('edit'), 'it': ico('trash'), 'iu': ico('user')} for n, u, user in ps)
     on = bool(edit) or not ps
-    return CSS + PCSS + '<title>Graylog</title>' + ('<p class=flash>%s</p>' % E(msg) if msg else '') + """<div class="lay%s" id=lay><section class=ls>
-<div class=ey>Không gian làm việc</div><h1>Graylog - Đối tác</h1><p class=sub>Chọn kết nối để tìm log và phân tích sự cố.</p><span class=pill>%d đối tác</span>
-<div class=bar><div class=sw>%s<input id=fq placeholder="Tìm đối tác… hoặc dán link log Graylog vào đây" autocomplete=off></div><button type=button class=p onclick="panel(1)" style="display:inline-flex;gap:8px;align-items:center">%s Thêm đối tác</button></div>
+    return CSS + PCSS + navigation(edit or (ps[0][0] if ps else '')) + '<title>Graylog</title>' + ('<p class=flash>%s</p>' % E(msg) if msg else '') + """<div class="lay%s" id=lay><section class=ls>
+<div class=ey>Không gian làm việc</div><h1>Kết nối Graylog</h1><p class=sub>Chọn kết nối để tìm log và phân tích sự cố.</p><span class=pill>%d đối tác</span>
+<div class=bar><div class=sw>%s<input id=fq placeholder="Tìm đối tác…" title="Tìm đối tác hoặc dán link Graylog" autocomplete=off></div><button type=button class=p onclick="panel(1)" style="display:inline-flex;gap:8px;align-items:center">%s Thêm đối tác</button></div>
 <div class=tbl><div class="tr hd"><div>Đối tác</div><div>Kết nối</div><div style="min-width:262px">Thao tác</div></div>%s<div class=ft>%s</div></div>
 </section>%s</div><script>
+const chosen=document.querySelector('.tr.selected .nm');
+if(chosen){
+ const link=document.createElement('a');
+ link.className='btn p launch';link.href=chosen.href;
+ link.textContent='Mở '+chosen.lastElementChild.textContent+' →';
+ document.querySelector('#lay .ls').append(link)
+}
 function panel(o){%spn.hidden=!o;lay.classList.toggle('on',!!o);if(o)pf.elements.name.focus()}
 const lk=()=>/^https?:[/][/][^ ]+[/]messages[/][^ /]+[/][0-9a-f-]{36}[/]?$/.test(fq.value.trim()),go=()=>{if(!lk())return;const f=document.createElement('form');f.method='post';f.hidden=true;f.action='/'+location.pathname.split('/')[1]+'/ask';f.innerHTML='<input name=q><input name=name><input name=tm value="15 phút"><input name=act value=search>';f.elements.q.value=fq.value.trim();f.elements.name.value=(document.querySelector('.tr input[name=name]')||{}).value||'';document.body.append(f);f.requestSubmit();};fq.onkeydown=e=>{if(e.key=='Enter')go()};fq.parentNode.onclick=e=>{if(e.target!=fq)go()};fq.oninput=()=>{const k=lk()?'':fq.value.trim().toLowerCase();document.querySelectorAll('.tr:not(.hd)').forEach(r=>r.hidden=!(r.children[0].textContent+r.children[1].textContent).toLowerCase().includes(k))};
 if(location.hash=='#add')panel(1);
@@ -261,18 +433,18 @@ def favs(name, item=None):
 
 def rerun(name, rows, rm=''):   # rm: thêm nút ✕ gỡ khỏi Ưa thích; mỗi dòng [sid, tên stream, app, tm, q, ghi chú] -> 1 nút bấm là tìm lại đúng phạm vi + câu tìm đó
     return ''.join('<form method=post action="%s/ask" style="display:flex;align-items:center;gap:2px"><input type=hidden name=name value="%s"><input type=hidden name=sid value="%s"><input type=hidden name=app value="%s">'
-                   '<input type=hidden name=tm value="%s"><input type=hidden name=q value="%s"><button class=h title="Tìm lại"><b>%s</b><small>%s · %s%s</small></button>%s</form>'
-                   % (B, E(name), E(sid), E(app), E(tm), E(q), E(q) or '(mọi log)', E(title or app or 'Tất cả stream'), E(tml(tm) if tm in SECS or span(tm) else tm), E(at and ' · ' + at), rm)
+                   '<input type=hidden name=tm value="%s"><input type=hidden name=q value="%s"><button class=h title="Tìm lại"><b>%s</b><small><span class=scopeName>%s</span><span class=scopeTime>%s</span><span class=savedAt>%s</span></small></button>%s</form>'
+                   % (B, E(name), E(sid), E(app), E(tm), E(q), E(q) or '(mọi log)', E(title or app or 'Mọi dịch vụ'), E(tml(tm) if tm in SECS or span(tm) else tm), E(at), rm)
                    for sid, title, app, tm, q, at in rows)
 
 
 # nút ✕ trên từng mục Ưa thích: gỡ mục đó; ở Log Explorer thì hỏi lại sao + danh sách của trang đang xem (sự kiện pageshow), ở trang chọn phạm vi thì bỏ dòng đó
 FAVX = """<button type=button title="Gỡ khỏi Ưa thích" style="flex:none;border:0;padding:6px 8px;opacity:.6" onclick="const f=this.closest('form');fetch('%s/fav',{method:'POST',body:new URLSearchParams([...new FormData(f),['op','t']])}).then(r=>r.text()).then(()=>{if(window.fv)window.dispatchEvent(new Event('pageshow'));else f.remove()})">✕</button>""" % B
 
-FAVCSS = """<style>#fv{display:inline-flex;gap:6px;align-items:center}#fvb{padding:6px 9px;font-size:16px;line-height:1;color:#f5b301}#fv details{position:relative}
-#fv summary{list-style:none;cursor:pointer;padding:6px 9px;border:1px solid #8888;border-radius:8px;white-space:nowrap}#fv summary::-webkit-details-marker{display:none}
-#fv details>div{position:absolute;z-index:20;top:calc(100% + 6px);right:0;width:340px;max-height:60vh;overflow:auto;background:Canvas;border:1px solid #8886;border-radius:10px;padding:6px;box-shadow:0 4px 16px #0005}
-#fv form{margin:0}#fv .h{display:block;flex:1;min-width:0;box-sizing:border-box;text-align:left;white-space:normal;border:0;padding:7px 10px}#fv .h:hover{background:#8882}
+FAVCSS = """<style>#fv{display:inline-flex;gap:6px;align-items:center}#fvb{padding:6px 9px;font-size:16px;line-height:1;color:var(--am)}#fv details{position:relative}
+#fv summary{list-style:none;cursor:pointer;padding:6px 9px;border:1px solid var(--edge);border-radius:8px;white-space:nowrap}#fv summary::-webkit-details-marker{display:none}
+#fv details>div{position:absolute;z-index:20;top:calc(100% + 6px);right:0;width:340px;max-height:60vh;overflow:auto;background:var(--sf);border:1px solid var(--edge);border-radius:10px;padding:6px;box-shadow:0 4px 16px #0005}
+#fv form{margin:0}#fv .h{display:block;flex:1;min-width:0;box-sizing:border-box;text-align:left;white-space:normal;border:0;padding:7px 10px}#fv .h:hover{background:var(--hover)}
 #fv .h b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fv .h small{display:block;opacity:.6;font-weight:400}</style>"""
 
 ACSS = """<style>
@@ -281,32 +453,32 @@ ACSS = """<style>
 .top .btn,.top button,.go{display:inline-flex;gap:8px;align-items:center}
 .lay.on{grid-template-columns:minmax(0,1fr) 300px}
 .hdr{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin-bottom:6px}.hdr div:first-child{flex:1;min-width:240px}.ls h1{margin-top:0}
-.seg{display:inline-flex;gap:3px;padding:3px;border:1px solid #8885;border-radius:10px}.seg button{border:0;padding:6px 14px;display:inline-flex;gap:7px;align-items:center;opacity:.75}
-.seg .on,.tc .on{background:#2f6fed2e;color:var(--bl);box-shadow:inset 0 0 0 1px #2f6fed;opacity:1;font-weight:600}
-.st{display:flex;gap:10px;align-items:center;font-weight:700;margin:26px 0 4px;padding-top:20px;border-top:1px solid #8883}
-.st b{width:24px;height:24px;border-radius:99px;background:#2f6fed2e;color:var(--bl);display:grid;place-items:center;font-size:13px}
+.seg{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:10px}.seg button{border:0;padding:6px 14px;display:inline-flex;gap:7px;align-items:center;opacity:.75}
+.seg .on,.tc .on{background:var(--tint);color:var(--bl);box-shadow:inset 0 0 0 1px var(--bl);opacity:1;font-weight:600}
+.st{display:flex;gap:10px;align-items:center;font-weight:700;margin:26px 0 4px;padding-top:20px;border-top:1px solid var(--line)}
+.st b{width:24px;height:24px;border-radius:99px;background:var(--tint);color:var(--bl);display:grid;place-items:center;font-size:13px}
 .g2{display:flex;flex-wrap:wrap;gap:0 18px}.g2>div{flex:1;min-width:200px}
 .lb{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 5px;font-weight:600}.lb button{border:0;padding:0;color:var(--bl);font-weight:400;font-size:13px}
 .hint{display:block;margin-top:5px;font-size:12.5px;opacity:.6}
 .kw{position:relative}.kw input{padding-right:38px}.kw>button{position:absolute;right:4px;top:4px;border:0;padding:6px 8px;opacity:.7}
 #l{position:absolute;left:0;right:0;z-index:6;background:var(--bg)}#l div{display:flex;gap:10px;align-items:center}#l span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#l i{font-style:normal;font-size:11.5px;padding:1px 8px;border-radius:99px;background:#8882;border:1px solid #8884}#l small{margin-left:auto;opacity:.6;white-space:nowrap}
+#l i{font-style:normal;font-size:11.5px;padding:1px 8px;border-radius:99px;background:var(--hover);border:1px solid var(--line)}#l small{margin-left:auto;opacity:.6;white-space:nowrap}
 #ch{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#ch:empty{display:none}.chip{padding:3px 10px;font-size:13px;border-radius:99px}
 .tc{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.tc button{padding:6px 14px}
 .ex{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;font-size:13px}.ex button{padding:3px 10px;font:12.5px ui-monospace,Menlo,monospace;border-radius:6px}
 .ex details{flex-basis:100%}.ex summary{padding:2px 0;font-weight:400;color:var(--bl)}.ex pre{margin:6px 0 0;font:12.5px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;opacity:.8}
-.fo{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid #8883}
-.fo #sum{flex:1;min-width:0;font-size:13px;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fo kbd{font:12px -apple-system,sans-serif;opacity:.55;border:1px solid #8885;border-radius:6px;padding:2px 7px}
-.sd{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}.cd{border:1px solid #8884;border-radius:14px;background:var(--sf);padding:18px}.cd h3{margin:0 0 10px;font-size:15px}.cd p{margin:8px 0 0;font-size:13px;opacity:.65}
+.fo{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+.fo #sum{flex:1;min-width:0;font-size:13px;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fo kbd{font:12px -apple-system,sans-serif;opacity:.55;border:1px solid var(--line);border-radius:6px;padding:2px 7px}
+.sd{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}.cd{border:1px solid var(--line);border-radius:14px;background:var(--sf);padding:18px}.cd h3{margin:0 0 10px;font-size:15px}.cd p{margin:8px 0 0;font-size:13px;opacity:.65}
 .kvs{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;font-size:13.5px}.kvs span{opacity:.6}.kvs b{text-align:right;font-weight:600;overflow:hidden;text-overflow:ellipsis}
-.rt{display:flex;gap:16px;border-bottom:1px solid #8883;margin-bottom:10px}.rt button{border:0;border-radius:0;padding:6px 0;opacity:.65;font-size:13.5px}.rt .on{opacity:1;font-weight:600;box-shadow:inset 0 -2px #2f6fed}
+.rt{display:flex;gap:16px;border-bottom:1px solid var(--line);margin-bottom:10px}.rt button{border:0;border-radius:0;padding:6px 0;opacity:.65;font-size:13.5px}.rt .on{opacity:1;font-weight:600;box-shadow:inset 0 -2px var(--bl)}
 .rl{max-height:420px;overflow:auto;margin-top:6px}.rl form{margin:0}.rl .no{font-size:13px;opacity:.6;padding:8px 2px}
-.h[hidden]{display:none}.h{display:block;width:100%;min-width:0;box-sizing:border-box;text-align:left;white-space:normal;padding:8px 10px;margin:6px 0;border:1px solid #8884;border-radius:8px;color:inherit;text-decoration:none;font-size:13.5px}
-.h:hover{background:#8882}.h b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.h small{display:block;opacity:.6;margin-top:2px;font-weight:400}
+.h[hidden]{display:none}.h{display:block;width:100%;min-width:0;box-sizing:border-box;text-align:left;white-space:normal;padding:8px 10px;margin:6px 0;border:1px solid var(--line);border-radius:8px;color:inherit;text-decoration:none;font-size:13.5px}
+.h:hover{background:var(--hover)}.h b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.h small{display:block;opacity:.6;margin-top:2px;font-weight:400}
 </style>"""
 
 
-def ask_page(name, streams):
+def ask_page(name, streams, ai=False):
     u = usage(name)
     streams = sorted([[t, i, '', u.get('s:' + i, 0)] for t, i in streams] +
                      [[k[2:], '', k[2:], c] for k, c in u.items() if k.startswith('a:')], key=lambda x: -x[3])
@@ -317,33 +489,36 @@ def ask_page(name, streams):
 <div class="lay on"><form method=post id=f class=ls><input type=hidden name=name value="@n@"><input type=hidden name=sid id=sid><input type=hidden name=app id=app><input type=hidden name=tm id=tm><input type=hidden name=act id=act>
 <div class=hdr><div><h1 id=hh></h1><p class=sub>Tìm log theo phạm vi rõ ràng hoặc đặt câu hỏi cho AI.</p></div>
 <div class=seg><button type=button data-m=0>@is@ Tìm log</button><button type=button data-m=1>@ia@ Hỏi AI</button></div></div>
-<div class=st><b>1</b>Phạm vi tìm kiếm</div>
-<div class=g2><div><div class=lb>Đối tác</div><select id=pt>@pts@</select></div>
-<div><div class=lb>Loại lọc</div><div class=seg><button type=button data-k=s>Stream</button><button type=button data-k=a>Application</button></div><small class=hint>Chọn loại bộ lọc trước khi nhập tên.</small></div></div>
-<div class=lb><span id=kl></span><button type=button id=all>Tất cả stream</button></div>
-<div class=kw><input id=k autocomplete=off><button type=button id=kx title="Xoá chữ đang gõ" hidden>@ix@</button><div id=l></div></div><div id=ch></div>
-<div class=st><b>2</b>Thời gian</div>
-<div class=tc>@tcs@<button type=button data-t=custom>Tùy chỉnh</button></div>
-<div class=g2><div><div class=lb>Từ</div><input type=datetime-local id=tf></div><div><div class=lb>Đến</div><input type=datetime-local id=tt></div></div>
-<small class=hint id=tz></small>
-<div class=st><b>3</b><span id=qt></span></div>
-<div class=lb><span id=ql></span></div><textarea name=q id=q rows=2 autofocus></textarea><small class=hint id=qh></small>
-<div class=ex id=ex><span style="opacity:.6">Ví dụ</span><button type=button>level:3</button><button type=button>trace_id:</button><button type=button>"cụm từ chính xác"</button>
+<div class=queryRow>@is@<textarea name=q id=q rows=1 autofocus></textarea><button class="p go" id=go></button></div>
+<div class=quick><button type=button id=filters aria-expanded=false><span id=sum></span> ▾</button>
+<select id=quickTime aria-label="Thời gian">@quickTime@<option value=custom>Tùy chỉnh</option></select>
+<button type=button id=advanced>Bộ lọc nâng cao</button><button type=submit id=byId hidden>Tìm trên mọi dịch vụ →</button>
+<details id=tips><summary>Cú pháp</summary><div class=ex id=ex><span style="opacity:.6">Ví dụ</span><button type=button>level:3</button><button type=button>trace_id:</button><button type=button>"cụm từ chính xác"</button>
 <details><summary>Hướng dẫn cú pháp</summary><pre>DH000123            tìm chữ này ở mọi trường
 "connection reset"    đúng cả cụm từ
 level:3               theo trường (3 = lỗi, 4 = cảnh báo)
 a AND b · a OR b · NOT a
 source:pos-*          dấu * thay cho phần còn lại</pre></details></div>
-<div class=fo><span id=sum></span><kbd>⌘ Enter</kbd><button class="p go" id=go></button></div>
-</form>
-<aside class=sd><div class=cd><h3>Phạm vi đã chọn</h3><div class=kvs><span>Đối tác</span><b>@n@</b><span>Loại lọc</span><b id=v1></b><span id=v2k></span><b id=v2></b><span>Khoảng thời gian</span><b id=v3></b></div><p>Kết quả mở ngay trong cửa sổ này.</p></div>
-@fav@<div class=cd><h3>Gần đây <small style="font-weight:400;opacity:.55;font-size:12px">· giữ 30 ngày, cũ hơn tự xoá</small></h3><div class=rt><button type=button data-r=0>Tìm kiếm (@ns@)</button><button type=button data-r=1>Hội thoại AI (@nh@)</button></div>
+</details></div>
+<div hidden><span id=qt></span><span id=ql></span></div><small class=hint id=qh></small>
+<div id=options hidden><div class=st>Phạm vi tìm kiếm</div>
+<div class=g2><div><div class=lb>Đối tác</div><select id=pt>@pts@</select></div>
+<div><div class=lb>Loại lọc</div><div class=seg><button type=button data-k=s>Stream</button><button type=button data-k=a>Application</button></div><small class=hint>Chọn loại bộ lọc trước khi nhập tên.</small></div></div>
+<div class=lb><span id=kl></span><button type=button id=all>Tất cả stream</button></div>
+<div class=kw><input id=k autocomplete=off><button type=button id=kx title="Xoá chữ đang gõ" hidden>@ix@</button><div id=l></div></div><div id=ch></div>
+<div class=st>Thời gian</div>
+<div class=tc>@tcs@<button type=button data-t=custom>Tùy chỉnh</button></div>
+<div class=g2><div><div class=lb>Từ</div><input type=datetime-local id=tf></div><div><div class=lb>Đến</div><input type=datetime-local id=tt></div></div>
+<small class=hint id=tz></small>
+</div></form>
+<aside class=sd><div class=cd hidden><h3>Phạm vi đã chọn</h3><div class=kvs><span>Đối tác</span><b>@n@</b><span>Loại lọc</span><b id=v1></b><span id=v2k></span><b id=v2></b><span>Khoảng thời gian</span><b id=v3></b></div><p>Kết quả mở ngay trong cửa sổ này.</p></div>
+@fav@<div class=cd><h3>Tìm gần đây <small style="font-weight:400;opacity:.55;font-size:12px">· giữ 30 ngày, cũ hơn tự xoá</small></h3><div class=rt><button type=button data-r=0>Tìm kiếm (@ns@)</button><button type=button data-r=1>Hội thoại AI (@nh@)</button></div>
 <input id=hs placeholder="Lọc trong danh sách…" autocomplete=off>
 <div class=rl id=r0>@srch@</div><div class=rl id=r1>@hist@</div></div>
 <div class=cd id=tip><h3>@ia@ Cần giải thích log?</h3><p style="margin:0 0 12px">Chuyển sang Hỏi AI để mô tả vấn đề bằng ngôn ngữ tự nhiên.</p><button type=button data-m=1>Hỏi AI</button></div></aside></div>
 <script>
 const S=@s@,SECS=@secs@,NAME=@nj@,B=@bj@,$=i=>document.getElementById(i),QA=(s,f)=>document.querySelectorAll(s).forEach(f);
-const F=$('f'),k=$('k'),l=$('l'),ch=$('ch'),q=$('q'),tf=$('tf'),tt=$('tt'),go=$('go'),hs=$('hs'),KEY='form:'+NAME;
+const F=$('f'),k=$('k'),l=$('l'),ch=$('ch'),q=$('q'),tf=$('tf'),tt=$('tt'),go=$('go'),hs=$('hs'),KEY=(window.frameElement?.id==='aiFrame'?'aiForm:':'form:')+NAME;
 let sel=[],kind='s',ai=0,tmv='1 giờ',rtab=0;
 const el=(t,x,c)=>{const e=document.createElement(t);e.textContent=x;if(c)e.className=c;return e};
 const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16),fmt=v=>v.slice(8,10)+'/'+v.slice(5,7)+' '+v.slice(11);
@@ -359,11 +534,16 @@ function draw(){
   $('r0').hidden=rtab!=0;$('r1').hidden=rtab!=1;$('kx').hidden=!k.value;$('all').hidden=kind!='s'||!sel.length;
   const kn=kind=='s'?'Stream':'Application',sc=kind=='s'?(sel.length?sel.map(x=>x[0]).join(', '):'Tất cả stream'):($('app').value||'Mọi application');
   const tl=tmv=='custom'?(tf.value&&tt.value?fmt(tf.value)+' → '+fmt(tt.value):'Chưa chọn'):tmv;
-  $('kl').textContent=$('v1').textContent=$('v2k').textContent=kn;$('v2').textContent=sc;$('v2').title=sc;$('v3').textContent=tl;$('sum').textContent=NAME+' · '+sc+' · '+tl;
+  $('kl').textContent=$('v1').textContent=$('v2k').textContent=kn;$('v2').textContent=sc;$('v2').title=sc;$('v3').textContent=tl;$('sum').textContent=sel.length||$('app').value?sc:'Mọi dịch vụ';
+  $('quickTime').value=tmv;
+  $('quickTime').lastElementChild.textContent=tmv=='custom'?tl:'Tùy chỉnh';
+  $('quickTime').title=tl;
   k.placeholder=kind=='s'?'Gõ để tìm, chọn được nhiều stream (không chọn = tất cả stream)':'Gõ tên application (để trống = mọi application)';
-  $('hh').textContent=ai?'Bạn muốn hỏi gì?':'Bạn muốn tìm gì?';$('qt').textContent=ai?'Câu hỏi cho AI':'Nội dung tìm kiếm';
-  $('ql').textContent=ai?'Mô tả vấn đề bằng lời thường':'Từ khóa, cú pháp Graylog, hoặc link log Graylog';q.placeholder=ai?'vd: 1 giờ qua có lỗi gì đáng chú ý không?':'vd: DH000123';
+  $('hh').textContent=ai?'Phân tích với AI':'Tra cứu log';$('qt').textContent=ai?'Câu hỏi cho AI':'Nội dung tìm kiếm';
+  $('ql').textContent=ai?'Mô tả vấn đề bằng lời thường':'Từ khóa, cú pháp Graylog, hoặc link log Graylog';q.placeholder=ai?'Hỏi về lỗi, API hoặc mã giao dịch…':'Dán Trace ID, link Graylog hoặc nhập từ khóa…';
   $('qh').textContent=ai?'AI tự truy vấn log trong phạm vi đã chọn rồi trả lời. Enter để xuống dòng.':'Để trống để xem mọi log trong phạm vi đã chọn. Dán link một log của Graylog để mở cả trace của log đó. Enter để tìm.';
+  $('byId').hidden=ai||!/^(?:[a-f0-9]{32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(q.value.trim());
+  $('tips').hidden=!!ai;
   $('ex').hidden=$('tip').hidden=!!ai;go.replaceChildren(ai?'Hỏi AI ':'Tìm log ',$('ar').content.cloneNode(true))}
 function preset(t){tmv=t;const n=new Date();tt.value=iso(n);tf.value=iso(new Date(n-SECS[t]*1e3));draw()}
 k.oninput=()=>{show();draw()};k.onfocus=show;k.onblur=()=>l.replaceChildren();
@@ -379,138 +559,556 @@ $('pt').onchange=e=>{document.documentElement.classList.add('ld');location=B+'/a
 $('og').onclick=()=>{$('og').classList.add('going');fetch(B+'/open',{method:'POST',body:new URLSearchParams({name:NAME})}).finally(()=>$('og').classList.remove('going'))};
 hs.oninput=()=>{const w=hs.value.trim().toLowerCase();QA('.rl .h',a=>a.hidden=!a.textContent.toLowerCase().includes(w))};
 QA('.rl:empty',d=>d.append(el('div','Chưa có gì.','no')));
+q.oninput=draw;
+$('quickTime').onchange=e=>{
+  if(e.target.value!=='custom')return preset(e.target.value);
+  $('options').hidden=false;$('filters').setAttribute('aria-expanded','true');
+  tmv='custom';draw();tf.focus()
+};
+document.getElementById('tools').append($('og'));
+$('filters').onclick=$('advanced').onclick=()=>{
+  $('options').hidden=!$('options').hidden;
+  $('filters').setAttribute('aria-expanded',String(!$('options').hidden));
+};
+
 F.onsubmit=e=>{draw();let m='';
+  if(e.submitter===$('byId'))$('act').value='process';
   if(kind=='s'&&k.value.trim()&&!sel.length)m='Chọn stream trong danh sách, hoặc xoá chữ đang gõ để tìm tất cả stream.';
   else if(kind=='a'&&!/^[A-Za-z0-9._-]*$/.test($('app').value))m='Tên application chỉ gồm chữ, số và dấu . _ -';
   else if(ai&&!q.value.trim())m='Gõ câu hỏi cho AI trước.';
   else if(tmv=='custom'&&(!tf.value||!tt.value||tf.value>=tt.value))m='Chọn đủ Từ và Đến; Từ phải trước Đến.';
-  if(m){e.preventDefault();alert(m);return}
+  if(m){e.preventDefault();$('options').hidden=false;alert(m);return}
   $('tm').value=tmv=='custom'?tf.value+'~'+tt.value:tmv;
   sessionStorage[KEY]=JSON.stringify([k.value,sel,kind,tmv,q.value,tf.value,tt.value,ai])};
 {const d=new Date(),o=-d.getTimezoneOffset();$('tz').textContent=Intl.DateTimeFormat().resolvedOptions().timeZone+' · UTC'+(o<0?'−':'+')+Math.abs(o)/60}
 const back=()=>{try{const v=JSON.parse(sessionStorage[KEY]);k.value=v[0];sel=Array.isArray(v[1])?v[1]:[];kind=v[2]=='a'?'a':'s';q.value=v[4];ai=rtab=v[7]?1:0;
-  if(v[3]=='custom'){tmv='custom';tf.value=v[5];tt.value=v[6]}else if(SECS[v[3]])tmv=v[3]}catch(e){}tmv=='custom'?draw():preset(tmv)};
+  if(v[3]=='custom'){tmv='custom';tf.value=v[5];tt.value=v[6]}else if(SECS[v[3]])tmv=v[3]}catch(e){}if(@startAI@){ai=rtab=1;if(window.frameElement?.id==='aiFrame')$('r1').closest('.cd').querySelector('h3').textContent='Hội thoại gần đây'}tmv=='custom'?draw():preset(tmv)};
 addEventListener('pageshow',()=>{back();setTimeout(back,0);setTimeout(back,150)});
 </script><template id=ar>@iw@</template>"""
     for key, v in {'b': B, 'n': E(name), 'io': ico('out'), 'is': ico('search'), 'ia': ico('spark'), 'ix': ico('x'), 'iw': ico('arrow'),
                    'pts': ''.join('<option%s>%s</option>' % (' selected' if p[0] == name else '', E(p[0])) for p in partners()),
+                   'quickTime': ''.join('<option value="%s">%s qua</option>' % (v,v) for v in TIMES),
                    'tcs': ''.join('<button type=button data-t="%s">%s</button>' % (x, x) for x in TIMES),
-                   'ns': str(len(searches(name))), 'fav': '<div class=cd><h3>⭐ Ưa thích</h3><div style="max-height:240px;overflow:auto">%s</div></div>' % (fav or '<p style="margin:0;opacity:.65">Chưa có mục nào. Ở màn hình kết quả (Log Explorer), bấm ☆ cạnh ô thời gian để lưu các stream + câu tìm đang xem; bấm ★ lần nữa để gỡ.</p>'), 'nh': str(len(hist)), 'srch': srch, 'hist': ''.join(hist),
-                   'secs': json.dumps(SECS, ensure_ascii=False), 'nj': json.dumps(name), 'bj': json.dumps(B),
-                   's': json.dumps(streams, ensure_ascii=False).replace('</', '<\\/')}.items():
+                   'ns': str(len(searches(name))), 'fav': '<div class=cd><h3>Bộ lọc đã lưu</h3><div style="max-height:280px;overflow:auto">%s</div><a class=allSaved href="%s/ask?name=%s&amp;view=saved">Xem tất cả →</a></div>' % (fav or '<p style="margin:0;opacity:.65">Chưa có mục nào. Ở màn hình kết quả (Log Explorer), bấm Lưu bộ lọc để lưu truy vấn và phạm vi tìm kiếm.</p>',B,urllib.parse.quote(name)), 'nh': str(len(hist)), 'srch': srch, 'hist': ''.join(hist),
+                   'secs': json.dumps(SECS, ensure_ascii=False), 'startAI': 'true' if ai else 'false', 'nj': json.dumps(name), 'bj': json.dumps(B),
+                   's': js(streams)}.items():
         t = t.replace('@%s@' % key, v)
-    return CSS + PCSS + ACSS + t
+    return CSS + PCSS + ACSS + navigation(name, 'lookup') + t
 
 
 RCSS = """<style>
 body{max-width:none;margin:0;padding:10px 14px;height:100vh;box-sizing:border-box;display:flex;flex-direction:column;gap:10px}
 [hidden]{display:none!important}.ic{width:1.15em;height:1.15em;vertical-align:-.2em;flex:none}
-.hd{border:1px solid #8884;border-radius:12px;background:var(--sf);padding:10px 12px;display:flex;flex-direction:column;gap:9px}.hd form{margin:0}
+.hd{border:1px solid var(--line);border-radius:12px;background:var(--sf);padding:10px 12px;display:flex;flex-direction:column;gap:9px}.hd form{margin:0}
 .top,.hr2,.hr3{display:flex;align-items:center;gap:10px;min-width:0}.top>.btn{padding:6px 9px;display:inline-flex}.ttl{font-weight:700;font-size:16px;white-space:nowrap}.vr{flex:none;width:1px;height:22px;background:#8886}
-.sx{position:relative;display:inline-flex;align-items:center;gap:8px;border:1px solid #8886;border-radius:9px;padding:5px 26px 5px 10px;margin:0;font-size:13.5px;min-height:38px;box-sizing:border-box;cursor:pointer;min-width:0;white-space:nowrap;text-align:left;background:none}.sx:hover{background:#8882;border-color:#5b93ff}
+.sx{position:relative;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--edge);border-radius:9px;padding:5px 26px 5px 10px;margin:0;font-size:13.5px;min-height:38px;box-sizing:border-box;cursor:pointer;min-width:0;white-space:nowrap;text-align:left;background:none}.sx:hover{background:var(--hover);border-color:var(--accent)}
 .sx::after{content:"";position:absolute;right:10px;top:50%;width:6px;height:6px;border-right:1.5px solid;border-bottom:1.5px solid;transform:translateY(-70%) rotate(45deg);opacity:.7}
 .sx select{-webkit-appearance:none;appearance:none;background:none;border:0;color:inherit;font:inherit;font-weight:600;padding:0;margin:0;width:auto;cursor:pointer;outline:0}
 .c1,.c2{flex:0 1 auto}.sx{--c:#8b8b8b;border-color:color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 11%,transparent)}.sx:hover{border-color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}.sx>svg,.sx::after,.sx .two small{color:var(--c);opacity:1}.sx.c0{--c:var(--bl)}.sx.c1{--c:var(--pu)}.sx.c2{--c:var(--am)}.two{display:flex;flex-direction:column;line-height:1.25;min-width:0}.two small{font-size:11.5px;opacity:.65}.two b{font-weight:600;overflow:hidden;text-overflow:ellipsis}.c2 select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
-.pop{position:fixed;z-index:30;background:Canvas;border:1px solid #8886;border-radius:12px;padding:12px;box-shadow:0 14px 44px #000a;width:340px;display:flex;flex-direction:column;gap:10px}.pop label{font-size:13px}#sl{max-height:46vh;overflow:auto;display:flex;flex-direction:column}#sl label{display:flex;gap:8px;padding:6px 4px;font-size:13.5px;cursor:pointer;align-items:center;border-radius:6px}#sl label:hover{background:#8882}#sl input{width:auto;margin:0}.pr2{display:flex;gap:8px;align-items:center}#dash{flex:1;overflow:auto;padding:16px 18px;gap:14px}#dash h3{margin:0;font-size:14px}#dash h3 small{font-weight:400;opacity:.6;margin-left:8px}.dch{display:grid;grid-template-columns:132px 250px minmax(0,1fr);gap:18px;align-items:center}.dn{width:132px}.dn circle{cursor:pointer}.dn text{fill:currentColor;font-size:6.5px;font-weight:700}.dn text.s{font-size:3px;font-weight:400;opacity:.6}.dlg{display:flex;flex-direction:column;gap:2px}.dab{all:unset;display:grid;grid-template-columns:230px minmax(0,1fr) auto;gap:14px;align-items:center;box-sizing:border-box;width:100%;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:13px;border:1px solid transparent}.dab:hover{background:#8882}.dab.on{border-color:#5b93ff;background:#5b93ff1f}.dab b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dab .br{display:flex;height:10px;border-radius:3px;overflow:hidden}.dab u{display:block}.ew{min-width:0;position:relative}.etip{display:none;position:absolute;left:0;top:100%;z-index:20;width:max-content;max-width:min(760px,70vw);grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px 14px;align-items:baseline;padding:10px 14px;background:Canvas;border:1px solid #8886;border-radius:10px;box-shadow:0 10px 30px #0008;font-size:12.5px;cursor:default}.ew:hover .etip{display:grid}.etip i{font-style:normal;font-size:11px;opacity:.55;text-transform:uppercase;letter-spacing:.04em}.etip .ea{color:var(--bl);font-weight:600}.etip .ep{font-family:ui-monospace,Menlo,monospace;font-size:12px;word-break:break-all}.etip .en{font-weight:700;text-align:right;color:var(--am)}.etip .et{opacity:.75;white-space:nowrap;font-variant-numeric:tabular-nums}.etip em{grid-column:1/-1;font-style:normal;opacity:.6}.dab span:last-child{font-variant-numeric:tabular-nums}.dab small{opacity:.6;margin-left:6px}.dsb{all:unset;display:flex;gap:10px;align-items:center;box-sizing:border-box;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:13px;border:1px solid transparent}.dsb:hover{background:#8882}.dsb.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}.dsb b{color:var(--c);flex:1}.dsb b::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;background:var(--c);margin-right:8px}.dsb span{font-variant-numeric:tabular-nums}.dsb span small{opacity:.6;margin-left:6px}.dtl{display:flex;flex-direction:column;gap:4px;min-width:0}.dtl div{display:flex;justify-content:space-between;font-size:11.5px;color:GrayText}.dtl svg{height:104px;width:100%;border-bottom:1px solid #8885}.dsl{float:right;font-size:12.5px;font-weight:400;color:GrayText}.dsl select{width:auto;font-size:12.5px;padding:2px 6px;margin-left:6px}.dsl input{width:84px;font-size:12.5px;padding:2px 6px;margin:0 4px 0 6px}.dt th i{font-style:normal;opacity:.45}.dt th sup{font-size:9px;margin-left:1px}.dsr{all:unset;float:right;cursor:pointer;color:var(--bl);font-size:12.5px;font-weight:400;margin:3px 16px 0 0}.dsr:hover{text-decoration:underline}.dt{width:100%;border-collapse:collapse;font-size:13px}.dt th{text-align:right;font-size:12px;font-weight:600;color:GrayText;padding:7px 10px;border-bottom:1px solid #8884;cursor:pointer;white-space:nowrap;position:sticky;top:-16px;background:light-dark(#fff,Canvas)}.dt th:first-child,.dt td:first-child{text-align:left}.dt th.on{color:var(--bl)}.dt th:first-child{width:100%}.dt td{padding:7px 10px;border-bottom:1px solid #8882;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.dt td:first-child{font:12.5px ui-monospace,Menlo,monospace;white-space:normal;word-break:break-all}.dt tr:hover td{background:#8881}.dt td[data-s]{cursor:pointer}.dt td[data-s]:hover{text-decoration:underline}.dt .z{opacity:.3}.pop.cm{width:auto;padding:5px;gap:0;border-radius:9px}.cm button{all:unset;padding:6px 12px;font-size:13px;border-radius:6px;cursor:pointer;white-space:nowrap}.cm button:hover{background:#3b82f6;color:#fff}.code .js,.code .jn{cursor:pointer}.code .js:hover,.code .jn:hover{text-decoration:underline}.gh{padding:6px 12px;font-size:12px;color:GrayText;background:linear-gradient(#8882,#8882),Canvas;border-bottom:1px solid #8883;position:sticky;top:0;z-index:1}
-.sq{flex:1;min-width:160px;position:relative;display:block}.sq .ic{position:absolute;left:12px;top:11px;opacity:.6}.sq input{padding-left:38px;padding-right:40px}.sq input:focus{border-color:#5b93ff;outline:0;box-shadow:0 0 0 2px #2f6fed40}.sq .sb{position:absolute;left:0;top:0;height:100%;width:38px;min-height:0;background:none;border:0;padding:0;margin:0;cursor:pointer;z-index:1}.sq .sb:hover .ic{opacity:1}
-.sq kbd{position:absolute;right:9px;top:50%;transform:translateY(-50%);font:12px ui-monospace,Menlo,monospace;border:1px solid #8886;border-radius:5px;padding:1px 6px;opacity:.6;pointer-events:none}
+.pop{position:fixed;z-index:30;background:var(--sf);border:1px solid var(--edge);border-radius:12px;padding:12px;box-shadow:0 14px 44px #000a;width:340px;display:flex;flex-direction:column;gap:10px}.pop label{font-size:13px}#sl{max-height:46vh;overflow:auto;display:flex;flex-direction:column}#sl label{display:flex;gap:8px;padding:6px 4px;font-size:13.5px;cursor:pointer;align-items:center;border-radius:6px}#sl label:hover{background:var(--hover)}#sl input{width:auto;margin:0}.pr2{display:flex;gap:8px;align-items:center}#dash{flex:1;overflow:auto;padding:16px 18px;gap:14px}#dash h3{margin:0;font-size:14px}#dash h3 small{font-weight:400;opacity:.6;margin-left:8px}.dch{display:grid;grid-template-columns:132px 250px minmax(0,1fr);gap:18px;align-items:center}.dn{width:132px}.dn circle{cursor:pointer}.dn text{fill:currentColor;font-size:6.5px;font-weight:700}.dn text.s{font-size:3px;font-weight:400;opacity:.6}.dlg{display:flex;flex-direction:column;gap:2px}.dab{all:unset;display:grid;grid-template-columns:230px minmax(0,1fr) auto;gap:14px;align-items:center;box-sizing:border-box;width:100%;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:13px;border:1px solid transparent}.dab:hover{background:var(--hover)}.dab.on{border-color:var(--accent);background:var(--tint)}.dab b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dab .br{display:flex;height:10px;border-radius:3px;overflow:hidden}.dab u{display:block}.ew{min-width:0;position:relative}.etip{display:none;position:absolute;left:0;top:100%;z-index:20;width:max-content;max-width:min(760px,70vw);grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px 14px;align-items:baseline;padding:10px 14px;background:var(--sf);border:1px solid var(--edge);border-radius:10px;box-shadow:0 10px 30px #0008;font-size:12.5px;cursor:default}.ew:hover .etip{display:grid}.etip i{font-style:normal;font-size:11px;opacity:.55;text-transform:uppercase;letter-spacing:.04em}.etip .ea{color:var(--bl);font-weight:600}.etip .ep{font-family:ui-monospace,Menlo,monospace;font-size:12px;word-break:break-all}.etip .en{font-weight:700;text-align:right;color:var(--am)}.etip .et{opacity:.75;white-space:nowrap;font-variant-numeric:tabular-nums}.etip em{grid-column:1/-1;font-style:normal;opacity:.6}.dab span:last-child{font-variant-numeric:tabular-nums}.dab small{opacity:.6;margin-left:6px}.dsb{all:unset;display:flex;gap:10px;align-items:center;box-sizing:border-box;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:13px;border:1px solid transparent}.dsb:hover{background:var(--hover)}.dsb.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}.dsb b{color:var(--c);flex:1}.dsb b::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;background:var(--c);margin-right:8px}.dsb span{font-variant-numeric:tabular-nums}.dsb span small{opacity:.6;margin-left:6px}.dtl{display:flex;flex-direction:column;gap:4px;min-width:0}.dtl div{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}.dtl svg{height:104px;width:100%;border-bottom:1px solid var(--line)}.dsl{float:right;font-size:12.5px;font-weight:400;color:var(--muted)}.dsl select{width:auto;font-size:12.5px;padding:2px 6px;margin-left:6px}.dsl input{width:84px;font-size:12.5px;padding:2px 6px;margin:0 4px 0 6px}.dt th i{font-style:normal;opacity:.45}.dt th sup{font-size:9px;margin-left:1px}.dsr{all:unset;float:right;cursor:pointer;color:var(--bl);font-size:12.5px;font-weight:400;margin:3px 16px 0 0}.dsr:hover{text-decoration:underline}.dt{width:100%;border-collapse:collapse;font-size:13px}.dt th{text-align:right;font-size:12px;font-weight:600;color:var(--muted);padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;position:sticky;top:-16px;background:var(--sf)}.dt th:first-child,.dt td:first-child{text-align:left}.dt th.on{color:var(--bl)}.dt th:first-child{width:100%}.dt td{padding:7px 10px;border-bottom:1px solid var(--hover);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.dt td:first-child{font:12.5px ui-monospace,Menlo,monospace;white-space:normal;word-break:break-all}.dt tr:hover td{background:var(--hover)}.dt td[data-s]{cursor:pointer}.dt td[data-s]:hover{text-decoration:underline}.dt .z{opacity:.3}.pop.cm{width:auto;padding:5px;gap:0;border-radius:9px}.cm button{all:unset;padding:6px 12px;font-size:13px;border-radius:6px;cursor:pointer;white-space:nowrap}.cm button:hover{background:var(--action);color:var(--ink)}.code .js,.code .jn{cursor:pointer}.code .js:hover,.code .jn:hover{text-decoration:underline}.gh{padding:6px 12px;font-size:12px;color:var(--muted);background:linear-gradient(var(--hover),var(--hover)),var(--sf);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1}
+.sq{flex:1;min-width:160px;position:relative;display:block}.sq .ic{position:absolute;left:12px;top:11px;opacity:.6}.sq input{padding-left:38px;padding-right:40px}.sq input:focus{border-color:var(--accent);outline:0;box-shadow:0 0 0 2px var(--tint)}.sq .sb{position:absolute;left:0;top:0;height:100%;width:38px;min-height:0;background:none;border:0;padding:0;margin:0;cursor:pointer;z-index:1}.sq .sb:hover .ic{opacity:1}
+.sq kbd{position:absolute;right:9px;top:50%;transform:translateY(-50%);font:12px ui-monospace,Menlo,monospace;border:1px solid var(--edge);border-radius:5px;padding:1px 6px;opacity:.6;pointer-events:none}
 .b,.hd button{display:inline-flex;gap:7px;align-items:center}.hr3{font-size:13.5px}#cnt{white-space:nowrap;opacity:.9}.up{display:inline-flex;gap:6px;align-items:center;opacity:.7;font-size:12.5px;white-space:nowrap}
-#ar{width:auto;padding:4px 8px;font-size:13px}#ar.on{background-color:#30a46c33;border-color:#30a46c;color:var(--gn)}
+#ar{width:auto;padding:4px 8px;font-size:13px}#ar.on{background-color:var(--successBg);border-color:var(--gn);color:var(--gn)}
 .mdt{border:0;gap:18px}.mdt button{font-size:14px;padding:6px 0;white-space:nowrap}
-.fc .on{background:#2f6fed2e;color:var(--bl);box-shadow:inset 0 0 0 1px #2f6fed;opacity:1;font-weight:600}
+.fc .on{background:var(--tint);color:var(--bl);box-shadow:inset 0 0 0 1px var(--bl);opacity:1;font-weight:600}
 @media(max-width:980px){.ttl,.ttl+.vr{display:none}}
 .note{font-size:12.5px;opacity:.65;margin:-4px 2px 0}
-.g3{flex:1;min-height:0;display:grid;grid-template-columns:var(--lw,290px) 12px minmax(0,1fr)}.g3.fs{grid-template-columns:12px minmax(0,1fr)}.vsp{position:relative;cursor:col-resize;touch-action:none}.g3.fs .vsp{cursor:default}.vsp::after{content:"";position:absolute;left:5px;top:12px;bottom:12px;border-left:2px solid transparent}.vsp:hover::after{border-color:#5b93ff}.vsp button{all:unset;position:absolute;left:-3px;top:50%;margin-top:-24px;width:16px;height:48px;border:1px solid #8886;border-radius:8px;background:Canvas;z-index:2;cursor:pointer;text-align:center;font-size:14px;line-height:46px;color:GrayText;box-sizing:border-box}.vsp button:hover{color:#fff;background:#3b82f6;border-color:#3b82f6}.g3.fs .lp{display:none}
+.g3{flex:1;min-height:0}
 .rc{display:flex;flex-direction:column;min-height:0;min-width:0}.mp{flex:1;min-height:130px}#dp{flex:none;height:44%;min-height:110px;max-height:calc(100% - 150px)}
-.spl{flex:none;height:10px;cursor:row-resize;display:flex;align-items:center;justify-content:center;touch-action:none}.spl::after{content:"";width:34px;height:3px;border-top:1px solid #8889;border-bottom:1px solid #8889}.spl:hover::after{border-color:#5b93ff}
-.pane{border:1px solid #8884;border-radius:12px;background:var(--sf);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
-.ph{padding:10px 12px;border-bottom:1px solid #8883;display:flex;flex-direction:column;gap:8px}.pr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
+.spl{flex:none;height:10px;cursor:row-resize;display:flex;align-items:center;justify-content:center;touch-action:none}.spl::after{content:"";width:34px;height:3px;border-top:1px solid var(--edge);border-bottom:1px solid var(--edge)}.spl:hover::after{border-color:var(--accent)}
+.pane{border:1px solid var(--line);border-radius:12px;background:var(--sf);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.ph{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}.pr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
 .ph h2{margin:0;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}#mh>.pr:first-child{flex-wrap:nowrap}#mh .b,#mk,#mk .bd{flex:none}#mk{flex-wrap:nowrap}.ph h3{margin:0;font-size:16px}
 .sub{margin:0;font-size:12.5px;opacity:.85;gap:3px 16px}.sub .pth{font-family:ui-monospace,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}.sub .id{display:inline-flex;gap:5px;align-items:center;white-space:nowrap}.sub .id:hover{text-decoration:underline}.sub svg{width:12px;height:12px}
 .fi{position:relative;flex:1;min-width:110px}.fi .ic{position:absolute;left:10px;top:8px;opacity:.6}.fi input{padding:5px 10px 5px 34px;font-size:13.5px}
-.tb{padding:8px 12px;border-bottom:1px solid #8883}.tb>b{white-space:nowrap;font-size:14px}
-.sc{flex:1;overflow:auto;min-height:0}.pf{padding:6px 12px;border-top:1px solid #8883;font-size:12.5px;display:flex;gap:10px;align-items:center;opacity:.9}.pf span{flex:1}
+.tb{padding:8px 12px;border-bottom:1px solid var(--line)}.tb>b{white-space:nowrap;font-size:14px}
+.sc{flex:1;overflow:auto;min-height:0}.pf{padding:6px 12px;border-top:1px solid var(--line);font-size:12.5px;display:flex;gap:10px;align-items:center;opacity:.9}.pf span{flex:1}
 #tpf{justify-content:center}#tpf span{flex:none;font-variant-numeric:tabular-nums}
-#pgr{display:flex;gap:4px;align-items:center}#pgr span{flex:none;opacity:.6}#pgr button{padding:2px 8px;min-width:28px;font-size:12.5px}#pgr .on{background:#2f6fed;border-color:#2f6fed;color:#fff}
+#pgr{display:flex;gap:4px;align-items:center}#pgr span{flex:none;opacity:.6}#pgr button{padding:2px 8px;min-width:28px;font-size:12.5px}#pgr .on{background:var(--action);border-color:var(--action);color:var(--ink)}
 .sm{padding:4px 10px;font-size:13px}.fc{display:flex;gap:6px;flex-wrap:wrap}.fc button{padding:4px 10px;font-size:13px}
-.pill{padding:2px 10px;border-radius:99px;background:#8882;border:1px solid #8884;font-size:13px;font-weight:600}
+.pill{padding:2px 10px;border-radius:99px;background:var(--hover);border:1px solid var(--line);font-size:13px;font-weight:600}
 .id{font:12.5px ui-monospace,Menlo,monospace;color:var(--bl);cursor:pointer}
-.bd{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:6px;white-space:nowrap}.bd.ok{background:#30a46c2e;color:var(--gn)}.bd.bad{background:#e5484d2e;color:var(--rd)}.bd.warn{background:#f5a5242e;color:var(--am)}.bd.unk,.bd.inf{background:#8883}.bd.inf{color:var(--bl);background:#2f6fed26}
-.ti,.lr{display:grid;width:100%;box-sizing:border-box;text-align:left;border:0;border-bottom:1px solid #8883;border-radius:0;white-space:normal;font-size:13.5px}
-.ti{grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;padding:9px 12px;align-items:center}.ti b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.ti .tm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;opacity:.7;font-variant-numeric:tabular-nums}
-.ti>b{grid-column:1}.ti>.bd{grid-column:2;justify-self:end}.ti>b:last-child{grid-column:1/-1}.ti>.tm{grid-column:1}.aps{grid-column:1/-1;display:flex;gap:5px;min-width:0}.ap{font-size:11px;line-height:1.5;padding:0 7px;border-radius:9px;background:#8882;border:1px solid #8884;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ap+.ap{flex:none}.tid{grid-column:2;justify-self:end;font:11.5px ui-monospace,Menlo,monospace;color:light-dark(#0b7285,#22b8cf);white-space:nowrap;text-align:left;cursor:copy;display:flex;align-items:center;gap:6px}.tid:hover{text-decoration:underline}.tid svg{width:12px;height:12px;opacity:.7}.ti:hover,.lr:hover{background:#8882}.ti.on,.lr.on{background:#2f6fed26;box-shadow:inset 3px 0 #2f6fed}
+.bd{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:6px;white-space:nowrap}.bd.ok{background:var(--successBg);color:var(--gn)}.bd.bad{background:var(--errorBg);color:var(--rd)}.bd.warn{background:var(--warnBg);color:var(--am)}.bd.unk,.bd.inf{background:#8883}.bd.inf{color:var(--info);background:var(--infoBg)}
+.lr{display:grid;width:100%;box-sizing:border-box;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;white-space:normal;font-size:13.5px}
 .lr{grid-template-columns:88px 70px minmax(0,1fr) var(--aw,132px) 72px;gap:0 8px;padding:6px 12px;align-items:center;font-size:13px}.lr>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.lr time{font-variant-numeric:tabular-nums;opacity:.85}.lr .lv{display:flex;gap:6px;align-items:center}.lr i{flex:none;width:8px;height:8px;border-radius:9px;background:#5b93ff}.lr.w i{background:#ffc53d}.lr.e i{background:#ff6369}.lr.hit{background:#f5c5421a}
+.lr time{font-variant-numeric:tabular-nums;opacity:.85}.lr .lv{display:flex;gap:6px;align-items:center}.lr i{flex:none;width:8px;height:8px;border-radius:9px;background:var(--info)}.lr.w i{background:var(--am)}.lr.e i{background:var(--rd)}.lr.hit{background:var(--warnBg)}
 .lr b{font-weight:500}.lr b small{opacity:.55;font:11.5px ui-monospace,Menlo,monospace}.lr .sv{opacity:.75}.lr .du{text-align:right;font-variant-numeric:tabular-nums;opacity:.85}
-.lh .ap{position:relative;padding-left:10px;margin-left:-10px}.rz{position:absolute;left:0;top:-4px;bottom:-4px;width:9px;cursor:col-resize;border-left:2px solid #8887;touch-action:none}.rz:hover{border-color:#5b93ff}
+.lh .ap{position:relative;padding-left:10px;margin-left:-10px}.rz{position:absolute;left:0;top:-4px;bottom:-4px;width:9px;cursor:col-resize;border-left:2px solid var(--edge);touch-action:none}.rz:hover{border-color:var(--accent)}
 .lh,.lh:hover{font-size:12px;font-weight:600;opacity:.65;padding:5px 12px;background:none;cursor:default}
-.lose{display:flex;gap:8px;align-items:center;width:100%;box-sizing:border-box;border:0;border-top:1px solid #8883;border-radius:0;padding:9px 12px;font-size:13px;text-align:left}.lose span{flex:1}.lose.on{background:#2f6fed45}
+.lose{display:flex;gap:8px;align-items:center;width:100%;box-sizing:border-box;border:0;border-top:1px solid var(--line);border-radius:0;padding:9px 12px;font-size:13px;text-align:left}.lose span{flex:1}.lose.on{background:var(--tint)}
 .emp{padding:20px 14px;opacity:.6;font-size:13.5px}
-.dh{padding:6px 12px;border-bottom:1px solid #8883;flex-wrap:nowrap}.dh h3{margin:0;font-size:12.5px;letter-spacing:.06em}.dh span{font-size:13px;white-space:nowrap}
+.dh{padding:6px 12px;border-bottom:1px solid var(--line);flex-wrap:nowrap}.dh h3{margin:0;font-size:12.5px;letter-spacing:.06em}.dh span{font-size:13px;white-space:nowrap}
 #dp .bdy{padding:10px 12px;overflow:auto;flex:1;min-height:0}#dp h2{font-size:16px;margin:0 0 6px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ti>.stp{grid-column:1/-1;border-left:3px solid var(--rd);padding-left:8px;font-size:12px;text-align:left;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}.ti>.stp b{white-space:normal}.stp.rj{border-color:var(--am)}
-.sum,.dsum{padding:8px 12px;border-radius:8px;border:1px solid #e5484d99;background:#e5484d1f;font-size:13px}.sum{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 14px;cursor:pointer}.sum.rj{border-color:#f5a52488;background:#f5a5241f}.sum>b{grid-column:1/-1}.sum>span{opacity:.65}.sum>div{overflow-wrap:anywhere}
-.dsum{margin:0 0 14px;font-size:14px}.dsum.ok{border-color:#30a46c88;background:#30a46c1f}.dsum small{display:block;opacity:.7;margin-top:2px}.dsum button{display:block;margin-top:4px;padding:0;border:0;background:none;color:var(--bl);font:inherit;cursor:pointer;text-align:left}
-.al{display:flex;gap:10px;margin:6px 0;padding:7px 10px;border-radius:8px;font-size:13px;overflow-wrap:anywhere;white-space:pre-wrap;max-height:6em;overflow:auto}.al.e{border:1px solid #e5484d99;background:#e5484d1f}.al.w{border:1px solid #f5a52488;background:#f5a5241f}
+.sum,.dsum{padding:8px 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--rd) 46%,transparent);background:var(--errorBg);font-size:13px}.sum{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 14px;cursor:pointer}.sum.rj{border-color:color-mix(in srgb,var(--am) 46%,transparent);background:var(--warnBg)}.sum>b{grid-column:1/-1}.sum>span{opacity:.65}.sum>div{overflow-wrap:anywhere}
+.dsum{margin:0 0 14px;font-size:14px}.dsum.ok{border-color:color-mix(in srgb,var(--gn) 46%,transparent);background:var(--successBg)}.dsum small{display:block;opacity:.7;margin-top:2px}.dsum button{display:block;margin-top:4px;padding:0;border:0;background:none;color:var(--bl);font:inherit;cursor:pointer;text-align:left}
+.al{display:flex;gap:10px;margin:6px 0;padding:7px 10px;border-radius:8px;font-size:13px;overflow-wrap:anywhere;white-space:pre-wrap;max-height:6em;overflow:auto}.al.e{border:1px solid color-mix(in srgb,var(--rd) 46%,transparent);background:var(--errorBg)}.al.w{border:1px solid color-mix(in srgb,var(--am) 46%,transparent);background:var(--warnBg)}
 .meta{font-size:12.5px;opacity:.75;margin:4px 0;overflow-wrap:anywhere}
-.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 16px;font-size:13px;margin:0 0 10px}.kv>*{padding:6px 0;border-bottom:1px solid #8883}.kv span{opacity:.65}.kv b{font:12.5px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
-.tabs{display:flex;gap:16px;border-bottom:1px solid #8883}.tabs button{border:0;border-radius:0;padding:6px 0;opacity:.65;font-size:13.5px}.tabs .on{opacity:1;color:var(--bl);font-weight:600;box-shadow:inset 0 -2px #2f6fed}
-.ph .tabs{border:0;margin-bottom:-10px}.tbr{border-bottom:1px solid #8883;margin:4px 0 8px;gap:6px;flex-wrap:nowrap}.tbr .tabs{border:0;gap:14px}.tbr .b{flex:none}
-.code{margin:0;padding:8px 10px 8px 0;font:12.5px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;counter-reset:l;border:1px solid #8884;border-radius:8px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 16px;font-size:13px;margin:0 0 10px}.kv>*{padding:6px 0;border-bottom:1px solid var(--line)}.kv span{opacity:.65}.kv b{font:12.5px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.tabs{display:flex;gap:16px;border-bottom:1px solid var(--line)}.tabs button{border:0;border-radius:0;padding:6px 0;opacity:.65;font-size:13.5px}.tabs .on{opacity:1;color:var(--bl);font-weight:600;box-shadow:inset 0 -2px var(--bl)}
+.ph .tabs{border:0;margin-bottom:-10px}.tbr{border-bottom:1px solid var(--line);margin:4px 0 8px;gap:6px;flex-wrap:nowrap}.tbr .tabs{border:0;gap:14px}.tbr .b{flex:none}
+.code{margin:0;padding:8px 10px 8px 0;font:12.5px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;counter-reset:l;border:1px solid var(--line);border-radius:8px}
 .fo{position:absolute;left:3em;width:1.1em;text-align:center;cursor:pointer;opacity:.55;text-decoration:none}.fo:hover{opacity:1}.fo::before{content:"▾"}.cl>.fo::before{content:"▸"}.cl::after{content:" … ";opacity:.55}
 .code>div{counter-increment:l;padding-left:4.3em;position:relative;min-height:1.5em}.code>div::before{content:counter(l);position:absolute;left:0;width:2.8em;text-align:right;opacity:.4;-webkit-user-select:none;user-select:none}
-.jk{color:light-dark(#0550ae,#79b8ff)}.js{color:light-dark(#9a3412,#f6a56b)}.jn{color:light-dark(#6f42c1,#b392f0)}.jb{color:light-dark(#cf222e,#ff7b72)}
-.pl{border:1px solid #8884;border-radius:8px;margin-bottom:10px}.pl>div:first-child{padding:6px 10px;font-size:12.5px;font-weight:600;border-bottom:1px solid #8883}.pl .code{border:0}
+.jk{color:var(--info)}.js{color:var(--bl)}.jn{color:var(--pu)}.jb{color:var(--slow)}
+.pl{border:1px solid var(--line);border-radius:8px;margin-bottom:10px}.pl>div:first-child{padding:6px 10px;font-size:12.5px;font-weight:600;border-bottom:1px solid var(--line)}.pl .code{border:0}
 .ft{font-size:12.5px;opacity:.8;display:flex;gap:12px;align-items:center;padding:0 4px}.ft a{cursor:pointer;color:var(--bl);font-weight:600}
-.top>.btn,.sm:not(.p),.nv button,.da button:not(.p),.fc button,.lose{background:#2f6fed24;border-color:#2f6fed80;color:var(--bl);font-weight:600}
-.top>.btn:hover,.sm:not(.p):hover,.nv button:hover,.da button:not(.p):hover,.lose:hover{background:#2f6fed45}
-.fc [data-v=e]{background:#e5484d24;border-color:#e5484d80;color:var(--rd)}.fc [data-v=w]{background:#f5a52424;border-color:#f5a52480;color:var(--am)}
-.fc [data-v=e].on{background:#e5484d55;color:var(--rd);box-shadow:inset 0 0 0 1px #e5484d}.fc [data-v=w].on{background:#f5a52450;color:var(--am);box-shadow:inset 0 0 0 1px #f5a524}
-#dx{background:#e5484d24;border-color:#e5484d80;color:var(--rd)}
+.top>.btn,.sm:not(.p),.nv button,.da button:not(.p),.fc button,.lose{background:var(--tint);border-color:var(--bl);color:var(--bl);font-weight:600}
+.top>.btn:hover,.sm:not(.p):hover,.nv button:hover,.da button:not(.p):hover,.lose:hover{background:var(--tint)}
+.fc [data-v=e]{background:var(--errorBg);border-color:color-mix(in srgb,var(--rd) 46%,transparent);color:var(--rd)}.fc [data-v=w]{background:var(--warnBg);border-color:color-mix(in srgb,var(--am) 46%,transparent);color:var(--am)}
+.fc [data-v=e].on{background:color-mix(in srgb,var(--rd) 46%,transparent);color:var(--rd);box-shadow:inset 0 0 0 1px var(--rd)}.fc [data-v=w].on{background:color-mix(in srgb,var(--am) 46%,transparent);color:var(--am);box-shadow:inset 0 0 0 1px var(--am)}
+#dx{background:var(--errorBg);border-color:color-mix(in srgb,var(--rd) 46%,transparent);color:var(--rd)}
 mark{background:#f5c54266;color:inherit;border-radius:3px}
 @media(max-width:1000px){.tb>b{display:none}}
-@media(max-width:760px){.g3{grid-template-columns:var(--lw,230px) 12px minmax(0,1fr)}}
+/* Trace: co giãn trong cửa sổ mặc định 900 × 720, cả khi mở chi tiết */
+#mh{flex:none;gap:5px;padding:9px 12px;max-height:44%;overflow:auto}
+#mh>.pr:first-child,#mk{flex-wrap:wrap}
+#mh #mn{font-size:15px;max-width:100%;flex:1 1 145px}
+#mh .sub{gap:3px 12px}
+#mh .id{overflow:hidden;max-width:100%;text-overflow:ellipsis}
+#mh #mk{max-width:100%;gap:5px}
+#mh #mp .pth{max-width:100%}
+#msum{display:flex;align-items:center;gap:5px 10px;flex-wrap:wrap}
+#msum button{overflow:hidden;text-overflow:ellipsis;max-width:100%;font-size:12px;padding:3px 8px}
+#msum .failure{color:var(--rd);background:var(--errorBg);border-color:color-mix(in srgb,var(--rd) 46%,transparent)}
+#msum .cost{color:var(--bl);background:var(--tint);border-color:var(--bl)}
+#msum .warn{font-size:12px;color:var(--am);font-weight:500}
+#msum .origin{font-size:12px;opacity:.78}
+#msum .cost,#msum .failure{flex:0 1 auto;text-align:left}
+#mp .total{font-weight:650;font-variant-numeric:tabular-nums;color:var(--bl)}
+#flow{font-weight:600}
+#timeaxis,.water{display:grid;grid-template-columns:minmax(120px,1fr) minmax(130px,1.18fr) 79px;align-items:center;gap:12px;padding:6px 12px}
+#timeaxis{font-size:11.5px;border-bottom:1px solid var(--line);opacity:.78}
+#timeaxis>span:last-child,.water .du{text-align:right}
+#timeaxis .ruler{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+.water .track{background:repeating-linear-gradient(90deg,#8883 0 1px,transparent 1px 25%);height:32px;position:relative}
+.water .bar{position:absolute;top:10px;height:12px;min-width:3px;border-radius:3px;background:var(--bl)}
+.water.e .bar{background:var(--rd)}.water.w .bar{background:var(--am)}
+.water.main{background:var(--tint)}.water.main .bar{height:8px;top:12px}
+.water.main.e .bar{background:var(--rd)}.water:hover{background:var(--hover)}.water.on{background:var(--tint)}
+.water .svc>small,.water .svc>b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.water .svc>small{font-size:11.5px;opacity:.82}
+.water .svc>b{font-weight:600}
+.water .du{font-weight:600;font-size:12.5px}
+.water.e .du,.water.e small{color:var(--rd);opacity:1}
+.water.w .du{color:var(--am)}
+.water .unknown{font-size:11px;opacity:.7}
+#axisnote{font-size:11px;opacity:.75;padding:4px 12px;border-bottom:1px solid var(--line)}
+#mh .b{font-size:12.5px;padding:4px 8px}
+#mh .b svg{flex:none}
+#ll{min-height:55px}
+.tb{gap:6px;padding:6px 12px}
+.tb .sm,.tb .fc button{font-size:12.5px;padding:4px 7px}
+#mf{flex-wrap:wrap;padding:5px 12px;font-size:12px}
+#mf #mfn{flex:1 1 160px}
+#mf #more{white-space:normal}
+#ll .lr:not(.water),.mp .lh{grid-template-columns:96px 68px minmax(0,1fr) minmax(60px,min(var(--aw,132px),22%)) 71px}
+.tbr{flex-wrap:wrap}
+#dp{max-height:calc(100% - 275px)}
+#dp .bdy{padding-top:6px}
+#dp h2{font-size:14px}
+#dp .al{max-height:3em;overflow:auto}
+#dp .meta{margin-bottom:4px}
+.hr3{flex-wrap:wrap;gap:7px}
+.hr3 #tapp{min-width:0;max-width:150px!important}
+#mh #cid{display:inline-block;vertical-align:bottom}
+@media(max-width:1080px){
+ .hr3 .up svg,.hr3 #rb svg,#mh .b svg,.hr3 .vr{display:none}
+ .hr3 .mdt{gap:10px}.hr3,.hr3 .mdt button,#ar,.hr3 #rb{font-size:12px}
+ .hr3 #tapp{max-width:105px!important;font-size:12px;padding:5px}
+}
+@media(max-height:760px){
+ .hd{gap:5px;padding:7px 10px}
+ body{gap:6px;padding:6px 9px}
+ #dp{height:40%}
+ #mh{max-height:39%}
+}
+/* Tên và trạng thái chung một hàng, thu gọn thao tác phụ ở khung hẹp. */
+#mh #fs svg{display:block}
+#mh #fs{padding:4px}
+#mh #mn{flex:1 1 90px}
+#mh #mk{gap:3px}
+#mh>.pr:first-child{gap:6px}
+#mh #mp{flex-wrap:nowrap;gap:9px}
+#mh #mp .pth{flex:0 1 auto;min-width:0}
+#mh #mp .id{flex:0 1 auto;min-width:95px}
+#mh #mp>span:last-child{flex:none}
+#mh #msum{flex-wrap:nowrap;gap:5px}
+#msum .warn{flex:none}
+#msum button{min-width:0}
+.mp{container-type:inline-size}
+@container (max-width:720px){
+  #mh #mr,#mh #ma{font-size:0;padding:6px;gap:0}
+  #mh #ma svg,#mh #mr svg{display:block;font-size:13px}
+  #mh .pr:first-child>span[style]{display:none}
+  #mh #mp .id{max-width:135px}
+  #mh #msum .origin{display:none}
+  #mh #mp .pth{flex:1 1 auto}
+  #mh #mk .bd+.bd{display:none}
+  #mh #mk .bd{padding:3px 5px}
+  #mh #mn{font-size:14px}
+  #msum .origin,#msum .warn{font-size:11.5px}
+  #msum .warn{flex:0 1 auto;max-width:40%}
+  #msum .cost{max-width:38%}
+  #axisnote{font-size:10.5px}
+}
+#dp .tbr{gap:5px}
+#dp .tbr .tabs{gap:10px}
+#dp .tbr button{font-size:12.5px}
+#dp .tbr .b{padding:4px 7px;gap:4px}
+#dp .al{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 8px;margin:3px 0;font-size:12px}
+#dp .al span{overflow:hidden;text-overflow:ellipsis}
+#dp h2{margin-bottom:2px}
+#dp .meta{margin:2px 0;overflow-wrap:anywhere}
+#dp .tbr .b svg{display:none}
+@media(max-width:800px){#dp .tbr .b svg{display:block;font-size:13px}#dp .tbr .b{font-size:0;gap:0}}
+#inspect{width:min(1000px,92vw);height:min(780px,87vh);box-sizing:border-box;border:1px solid var(--edge);border-radius:14px;background:var(--sf);color:var(--text);padding:0;box-shadow:0 16px 60px #0004}
+#inspect[open]{display:flex;flex-direction:column}
+#inspect::backdrop{background:#10182866}
+#inspect h3{font-size:16px;margin:0}
+.insHead,.insBar{padding:10px 14px;border-bottom:1px solid var(--line)}
+.insBar select,.insBar input{width:auto;font-size:13px;padding:6px 9px}
+#insFilter{flex:1;min-width:165px}
+#insStatus{font-size:13px;padding:6px 14px;overflow-wrap:anywhere;background:var(--hover)}
+#insStatus:empty{display:none}
+#insCount{font-size:12.5px;font-variant-numeric:tabular-nums}
+#insList,#insRaw{flex:1;min-height:0;overflow:auto}
+#insRaw{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 16px;font:12.5px/1.6 ui-monospace,Menlo,monospace;margin:0;user-select:text;-webkit-user-select:text}
+#insList .insRow{display:grid;align-items:start;grid-template-columns:100px minmax(105px,22%) minmax(0,1fr);gap:12px;width:100%;border:none;border-radius:0;border-bottom:1px solid var(--line);white-space:normal;text-align:left;font-size:13px;padding:9px 14px;overflow-wrap:anywhere}
+#insList .insRow:hover{background:var(--hover)}
+#insList .insRow.sel{background:var(--tint);box-shadow:inset 3px 0 var(--bl)}
+.insRow time{font-variant-numeric:tabular-nums}
+.insRow small{display:block;color:var(--bl)}
+#proof{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;color:inherit;font-size:12px;line-height:1.35;font-variant-numeric:tabular-nums}
+#proof button{padding:1px 6px;font-size:12px;border-color:var(--am);color:var(--am)}
+#proof strong{color:var(--bl)}
+#proof .pending{color:var(--am)}
+#dp .dh{flex-wrap:wrap;gap:5px}
+#dp .dh .sm{font-size:12.5px;padding:4px 8px}
+#dp .tabs{flex-wrap:wrap}
+#mh{max-height:48%}
+#mh #msum .warn{max-width:100%;white-space:normal}
+#mh #msum{flex-wrap:wrap}
+#mh #msum .cost,#mh #msum .failure{max-width:45%}
+#mh #msum .warn{flex-basis:100%}
+#proof .read{font-weight:600}
+@media(max-width:1040px){
+#dp .dh h3{font-size:11px}
+#dp .dh .sm{padding:3px 5px;font-size:12px}
+#dp .dh #dpn{font-size:11px}
+#mh #msum .cost,#mh #msum .failure{min-width:0;flex:0 1 auto}
+#mh #msum{flex-wrap:nowrap}
+#mh #msum .warn{flex-basis:auto}
+}
+#ll .lr time{font-variant-numeric:tabular-nums;font-size:12px}
+#mh.partial #mp{flex-wrap:wrap;gap:3px 12px}
+#mh.partial #mp .pth{font-family:inherit;flex:none}
+#mh.partial #mp .total{color:inherit}
+#mh.partial #msum{flex-wrap:wrap}
+#mh #msum .later{color:inherit;background:var(--hover);border-color:#8885}
+#proof .byService{display:flex;flex:1 1 auto;min-width:0;gap:5px;overflow-x:auto;max-width:100%}
+#proof .byService button{flex:none;font-size:12px;color:var(--bl);border-color:var(--bl);padding:2px 8px;background:var(--tint)}
+#proof .byService [aria-pressed=true]{background:var(--action);color:var(--ink)}
+#proof .byService [aria-pressed=true]::after{content:" ×"}
 </style>"""
 
 RJS = r"""<script>
 const $=i=>document.getElementById(i),IC=n=>$('ic-'+n).innerHTML;
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const QR=/^[\w.-]{3,}$/.test(D.q)?D.q:'',hl=s=>{s=esc(s);return QR?s.split(QR).join('<mark>'+QR+'</mark>'):s};
+const QR=/^[\w.-]{3,}$/.test(D.q)?D.q:'',hl=s=>QR?String(s==null?'':s).split(QR).map(esc).join('<mark>'+QR+'</mark>'):esc(s);   // tô trước khi thoát HTML: tìm "quot" / "amp" không được cắt ngang &quot; &amp;
 const short=id=>id.length>16?id.slice(0,8)+'…'+id.slice(-4):id;
 const KD={ok:['ok','✓ Thành công'],bad:['bad','✕ Thất bại'],unk:['unk','? Chưa rõ']},LV={i:['INFO','inf'],w:['WARN','warn'],e:['ERROR','bad']};
-const SL={SUCCESS:'Thành công',BUSINESS_ERROR:'Nghiệp vụ từ chối',ERROR:'Lỗi kỹ thuật'},cls=t=>t.kind=='bad'?SL[t.st=='BUSINESS_ERROR'?t.st:'ERROR']:KD[t.kind][1].slice(2);
+const SL={SUCCESS:'Thành công',BUSINESS_ERROR:'Lỗi nghiệp vụ',ERROR:'Lỗi kỹ thuật'},cls=t=>t.kind=='bad'?SL[t.st=='BUSINESS_ERROR'?t.st:'ERROR']:KD[t.kind][1].slice(2);
 // lý do hệ thống ghi: câu báo lỗi trong response (cùng field với "Lỗi là gì" của Dashboard), không có thì exception / dòng đầu
 // ponytail: chỉ đọc message ở tầng ngoài cùng của response; response lồng sâu hơn thì hiện nguyên JSON rút gọn
 const why=x=>{const A=x.api;let r=A?A.Response||'':x.m;if(A&&r)try{const j=JSON.parse(r),k=['message','toastMessage','errorReason'].find(k=>j&&j[k]);if(k)return String(j[k]);r=JSON.stringify(j)}catch(e){}return ((x.ex||'').split('\n').pop()||r.split('\n')[0]||'(log không ghi lý do)').slice(0,200)};
 // báo cáo dán vào ticket: các bước theo thời gian, lý do của lỗi đầu tiên, link log
-function rep(t){const f=t.fl,d=new Date(t.logs[0].k*1000),z=n=>('0'+n).slice(-2),o=-d.getTimezoneOffset()/60,S=t.logs.filter(x=>x.api||x.lv=='e'),lk=(f||t.logs[t.logs.length-1]).lk;
-  return `[Graylog] ${t.name} — ${cls(t)}\nMôi trường: ${af.name.value} · ${z(d.getDate())}/${z(d.getMonth()+1)}/${d.getFullYear()} ${t.logs[0].t.slice(0,8)} (GMT${o<0?'':'+'}${o})\nTrace ID: ${t.id}\nCác bước đã ghi nhận:\n`+
-    S.slice(0,30).map((x,i)=>{const u=x.api?x.api.URL.replace(/^(\S+ )\w+:\/\/[^\/]+/,'$1').split('?')[0]:'';return `  ${i+1}. ${x.ti} — ${x.lv=='e'?(x.api&&x.api.Status=='BUSINESS_ERROR'?'NGHIỆP VỤ TỪ CHỐI':'LỖI KỸ THUẬT'):'Thành công'}${x.lv=='e'?' ('+[x.sv,u!=x.ti&&u].filter(Boolean).join(', ')+')':''}`}).join('\n')+(S.length>30?`\n  … và ${S.length-30} bước khác`:'')+
-    `\nKết quả thực tế: ${f?why(f):cls(t)}\nKết quả mong đợi: `+(D.u&&lk?`\nLog: ${D.u}/messages/${lk}`:'')}
+function rep(t){const f=t.fl,d=new Date(t.logs[0].k*1000),z=n=>('0'+n).slice(-2),o=-d.getTimezoneOffset()/60,S=t.logs.filter(x=>x.api||x.lv=='e'),lk=(t.entry||f||t.logs[t.logs.length-1]).lk;
+  const root=t.entry;return `[Graylog] ${t.name} — ${cls(t)}\nMôi trường: ${af.name.value} · ${z(d.getDate())}/${z(d.getMonth()+1)}/${d.getFullYear()} ${t.logs[0].t.slice(0,8)} (GMT${o<0?'':'+'}${o})\nID: ${t.id}\nPhạm vi: ${t.issue||"Trong giờ đã chọn"}\nAPI chính: ${root?root.api.URL.split("?")[0]+" · "+fmtMs(root.ms)+" · "+(t.st||"Chưa rõ"):"Chưa xác định"+(t.dur?" · "+t.dur+" (chưa biết tổng thời gian)":"")}\nCác bước đã ghi nhận:\n`+
+    S.slice(0,30).map((x,i)=>{const u=x.api?x.api.URL.replace(/^(\S+ )\w+:\/\/[^\/]+/,'$1').split('?')[0]:'';return `  ${i+1}. ${x.sv} · ${x.ti} · ${fmtMs(x.ms)} — ${x.lv=='e'?(x.api&&x.api.Status=='BUSINESS_ERROR'?'BUSINESS_ERROR':'ERROR'):x.api&&x.api.Status||'Chưa rõ'}${x.lv=='e'&&u&&u!=x.ti?' ('+u+')':''}`}).join('\n')+(S.length>30?`\n  … và ${S.length-30} bước khác`:'')+
+    `\nKết quả thực tế: ${cls(t)}${root&&root.lv=='e'?' · '+why(root):''}${f?'\nLỗi đầu tiên ghi nhận: '+f.ti+' · '+why(f):''}\nKết quả mong đợi: `+(D.u&&lk?`\nLog: ${D.u}/messages/${lk}`:'')}
 // log API -> lệnh curl (dán vào Postman: Import > Raw text). Header trong log dạng [tên:"giá trị", …] (Spring) hoặc JSON
 // bỏ header do proxy / tầng truyền tải tự sinh (gửi lại sẽ sai độ dài hoặc sai host); còn lại ghi nguyên, người dùng tự đổi giá trị
 function curl(A){const q=v=>"'"+String(v).replace(/'/g,"'\\''")+"'",[m,...u]=A.URL.split(' '),h=(A.Headers||'').trim();let H=[],b=A['Request Body']||'';
   try{const j=JSON.parse(h);if(j&&typeof j=='object'&&!Array.isArray(j))H=Object.entries(j).map(([k,v])=>[k,Array.isArray(v)?v.join(', '):String(v)])}catch(e){}
   if(!H.length)H=h.replace(/^\[|\]$/g,'').split(/, (?=[\w-]+:")/).map(p=>{const i=p.indexOf(':');return [p.slice(0,i),p.slice(i+1).replace(/^"|"$/g,'')]}).filter(x=>/^[\w-]+$/.test(x[0]));
-  try{b=JSON.stringify(JSON.parse(b))}catch(e){}
+  // Giữ nguyên chuỗi request. JSON.parse làm tròn ID lớn hơn 2^53.
   return ['curl -X '+m+' '+q(u.join(' '))].concat(H.filter(x=>!/^(content-length|host|accept-encoding|forwarded|x-forwarded-.*|x-real-ip)$/i.test(x[0])).map(x=>'-H '+q(x[0]+': '+x[1])),b&&!/^(GET|HEAD)$/.test(m)?['--data-raw '+q(b)]:[]).join(' \\\n  ')}
 const LOOSE={id:'',name:'Log không có trace ID',path:'Xem riêng, không tự gán vào trace',full:1};
 const ALL={id:'',name:'Tất cả log',path:'Mọi log trong kết quả, không gom theo trace',full:1};
 let MD=0;
 let ta='',APPS=[];   // ta: application đang lọc (trên các log đã tải)
-function prep(){D.T.forEach(t=>{t.svs=[...new Set(t.logs.map(x=>x.sv).filter(Boolean))];t.nb=t.logs.filter(x=>x.lv=='e').length;t.nw=t.logs.filter(x=>x.lv=='w').length;t.fl=t.kind=='bad'?t.logs.find(x=>x.lv=='e'):null;t.logs.forEach(x=>x.tid=t.id)});const al=[].concat(...D.T.map(t=>t.logs),D.L);APPS=[...new Set(al.map(x=>x.sv).filter(Boolean))].sort();if(!APPS.includes(ta))ta='';
+// Mốc tương đối suy ra từ giờ ghi log. Không cộng các khoảng chạy song song.
+let timeline=!!D.process,treeView=true;
+const treeOn=()=>!!(treeView&&timeline&&cur?.id&&cur.calls?.length);
+const timed=()=>treeOn()||!!(timeline&&cur&&cur.id&&cur.range);
+let dsl=+localStorage.glslow||1000;
+const speed=ms=>ms==null?'unknown':ms>=dsl?'slow':'normal';
+const fmtMs=ms=>ms==null?'—':Number(ms.toFixed(2)).toLocaleString('vi-VN')+' ms';
+// Bản ghi gốc và ngữ cảnh được tải riêng, không trộn log lân cận vào kết quả trace.
+const inspector=(()=>{
+  const dialog=$('inspect'),list=$('insList'),raw=$('insRaw'),filter=$('insFilter');
+  let anchor='',ref='',mode='',rows=[],source='',info='',seq=0,controller=null,pages=[],next=null,saved=null;
+  const status=text=>$('insStatus').textContent=text;
+  const api=async(action,body)=>{
+    const id=++seq;
+    if(controller)controller.abort();
+    controller=new AbortController();
+    try{
+      const res=await fetch(af.action.replace(/ask$/,action),{method:'POST',signal:controller.signal,
+        body:new URLSearchParams({name:af.elements.namedItem('name').value,...body})});
+      const data=await res.json();
+      if(id!==seq)return;
+      if(!res.ok||data.error){status(data.error||'Không lấy được dữ liệu.');return}
+      return data;
+    }catch(e){if(id===seq)status('Không kết nối được. Thử lại sau.')}
+  };
+  function controls(){
+    const record=mode==='record',near=mode==='nearby';
+    const context=saved?.mode||mode;
+    $('insTitle').textContent=context==='nearby'?'Log lân cận':context==='record'?'Bản ghi gốc':'Bản ghi chưa ghép';
+    $('insBack').hidden=!record||!saved;
+    $('insOpen').hidden=$('insCopy').hidden=!record;
+    $('insCopy').disabled=!source;
+    $('insBar').hidden=!near&&saved?.mode!=='nearby';
+    $('insPrev').disabled=pages.length<2;
+    $('insNext').disabled=next==null;
+    list.hidden=record&&!saved;raw.hidden=!record;
+    dialog.classList.toggle('split',record&&!!saved);
+    filter.placeholder=record?'Tìm tên field hoặc giá trị…':'Lọc theo service hoặc nội dung trong trang…';
+  }
+  function draw(){
+    const term=filter.value.trim().toLowerCase();
+    if(mode==='record'){
+      const lines=source.split('\n');
+      const hits=term?lines.filter(l=>l.toLowerCase().includes(term)):lines;
+      const value=term?hits.join('\n'):source;
+      raw.innerHTML=(saved?'<h3>Bản ghi gốc</h3>':'')+code(value);
+      $('insCount').textContent=term?hits.length+' dòng khớp':info;
+      raw.scrollTop=0;
+    }else{
+      const view=rows.filter(x=>!term||(x.sv+' '+x.title+' '+x.status).toLowerCase().includes(term));
+      $('insCount').textContent=term?view.length+' / '+rows.length+' dòng trong trang':info;
+      list.replaceChildren();
+      const frag=document.createDocumentFragment();
+      for(const x of view){
+        const b=document.createElement('button'),d=new Date(x.time),time=Number.isNaN(d.valueOf())?'—':d.toTimeString().slice(0,8)+'.'+String(d.getMilliseconds()).padStart(3,'0');
+        b.type='button';b.className='insRow'+(x.lk&&x.lk===anchor?' sel':'');
+        b.disabled=!x.lk;
+        const label=({3:'ERROR',4:'WARN',6:'INFO',7:'DEBUG'})[x.status]||x.status;
+        b.innerHTML=`<time>${time}</time><span class="bd ${label==='ERROR'?'bad':label==='WARN'?'warn':'inf'}">${esc(label)}</span><span>${esc(x.title)}<small>${esc(x.sv)}</small></span>`;
+        b.onclick=()=>{
+          if(!saved)saved={mode,info,rows,term:filter.value,scroll:list.scrollTop,status:$('insStatus').textContent};
+          list.querySelectorAll('.sel').forEach(node=>node.classList.remove('sel'));
+          b.classList.add('sel');record(x.lk)
+        };
+        frag.append(b);
+      }
+      if(!view.length)list.textContent='Không có bản ghi khớp.';
+      list.append(frag);
+    }
+  }
+  function reset(type){
+    ++seq;if(controller)controller.abort();
+    mode=type;source='';info='';rows=[];filter.value='';status('');
+    controls();draw();
+    if(!dialog.open)dialog.showModal();
+  }
+  async function record(lk){
+    ref=lk;reset('record');status('Đang tải các field gốc từ Graylog…');
+    const d=await api('record',{ref});
+    if(!d)return;
+    source=d.raw;info=d.count+' field';status(ref);controls();draw();
+  }
+  async function nearby(){
+    saved=null;next=null;reset('nearby');status('Đang tìm log xung quanh…');
+    const offset=pages.at(-1),scope=$('insScope').value;
+    const d=await api('nearby',{ref:anchor,scope,seconds:$('insSpan').value,offset});
+    if(!d)return;
+    rows=d.rows;next=d.next;
+    info=rows.length+' khớp · đã đọc '+(offset+d.scanned)+' / '+(d.total??'?');
+    status((d.partial?'Kết quả chưa đầy đủ. ':'')+'Giờ máy · mới nhất trước · có thể gồm request khác.');
+    controls();draw();
+    const here=list.querySelector('.sel');
+    if(here)here.scrollIntoView({block:'center'});else list.scrollTop=0;
+  }
+  $('insScope').onchange=$('insSpan').onchange=()=>{pages=[0];nearby()};
+  $('insPrev').onclick=()=>{pages.pop();nearby()};
+  $('insNext').onclick=()=>{pages.push(next);nearby()};
+  $('insCopy').onclick=()=>cp(source,$('insCopy'));
+  $('insOpen').onclick=async()=>{const d=await api('open-record',{ref});if(d)status('Đã mở liên kết trong trình duyệt.')};
+  $('insBack').onclick=()=>{
+    const old=saved;saved=null;reset(old.mode);rows=old.rows;info=old.info;filter.value=old.term;
+    status(old.status);controls();draw();list.scrollTop=old.scroll;
+  };
+  $('insClose').onclick=()=>dialog.close();
+  dialog.onclose=()=>{++seq;if(controller)controller.abort();saved=null;rows=[];source='';list.replaceChildren();raw.textContent=''};
+  filter.oninput=draw;
+  return {
+    original(lk){saved=null;record(lk)},
+    around(x){anchor=x.lk;saved=null;pages=[0];$('insScope').value='service';$('insSpan').value='5';nearby()},
+    unmatched(items){saved=null;anchor='';reset('unmatched');rows=items;info=rows.length+' bản ghi';status('Có từ khóa khớp nhưng chưa đủ căn cứ để ghép vào luồng.');draw()}
+  };
+})();
+let serviceOnly='';
+function proof(D=traceData()){
+  const el=$('proof'),s=D.stats;
+  el.hidden=!D.process||!s;el.replaceChildren();
+  if(el.hidden)return;
+  el.innerHTML=`<span class=read>Graylog · ${s.read} bản ghi đã đọc</span><span>${s.duplicates} bản trùng</span><strong>${s.visible} log trong luồng</strong>`;
+  const un=s.unmatched||[];
+  if(s.issue&&!un.length){const note=document.createElement('span');note.className='pending';note.textContent=s.issue;el.append(note)}
+  if(un.length){
+    const b=document.createElement('button');b.type='button';b.textContent=un.length+' chưa ghép · Xem';
+    b.onclick=()=>inspector.unmatched(un);el.append(b);
+  }else if(s.read){el.append('0 chưa ghép')}
+  const counts=new Map();
+  for(const t of D.T)for(const x of t.logs)if(x.sv)counts.set(x.sv,(counts.get(x.sv)||0)+1);
+  if(!counts.has(serviceOnly))serviceOnly='';
+  if(counts.size<2&&!serviceOnly)return;
+  const bar=document.createElement('div');bar.className='byService';
+  for(const [sv,count] of counts){
+    const b=document.createElement('button');b.type='button';b.dataset.sv=sv;
+    b.textContent=sv+' · '+count;b.title='Xem riêng '+count+' log của '+sv+' · Bấm lại để bỏ lọc';
+    b.setAttribute('aria-pressed',String(serviceOnly===sv));
+    b.onclick=()=>{
+      if(DSH)setd(0);
+      serviceOnly=sv===serviceOnly?'':sv;
+      if(cur!==D.T[0]){tf='all';$('tq').value='';pick(D.T[0])}
+      li=-1;rl(0);rd();$('ll').scrollTop=0;
+    };
+    bar.append(b);
+  }
+  el.append(bar);
+
+}
+function prepareTimes(t){
+
+  t.entry=t.logs.find(x=>x.root);
+  const calls=t.logs.filter(x=>x.api&&x.ms!=null);
+  t.slow=calls.filter(x=>!x.root).reduce((a,x)=>!a||x.ms>a.ms?x:a,null);
+  for(const x of t.logs)x.start=x.k?Math.round(x.k*1000)-(x.ms||0):null;
+  buildCallTree(t);
+  const valid=t.logs.filter(x=>x.start!=null);
+  if(!valid.length||!calls.length)return;
+  const bounds=rows=>{
+    const from=Math.min(...rows.map(x=>x.start)),to=Math.max(...rows.map(x=>Math.round(x.k*1000)));
+    return {from,to,length:Math.max(1,to-from)};
+  };
+  t.range=bounds(valid);
+  const apiRows=valid.filter(x=>x.api);
+  if(apiRows.length&&t.logs.some(x=>!x.api))t.apiRange=bounds(apiRows);
+}
+function openStep(x){
+  if(serviceOnly!==x.sv)serviceOnly='';
+  if(treeOn()&&!x.api)treeView=false;
+  for(let p=x.caller;p;p=p.caller)p.folded=false;
+  lf='all';$('lq').value='';sel(cur.logs.indexOf(x));
+}
+function overview(t){
+  const D=traceData();
+  const panel=$('msum');panel.replaceChildren();
+  const button=(label,style,x)=>{
+    const b=document.createElement('button');b.type='button';b.className=style;
+    b.textContent=label;b.title=label;b.onclick=()=>openStep(x);panel.append(b);
+  };
+  const info=(label,style)=>{const e=document.createElement('span');e.className=style;e.textContent=label;panel.append(e)};
+  if(t.issue&&!D.process)info(t.issue==='Đang lọc service'?'Đang lọc dịch vụ':t.issue,'warn');
+  else if(D.process)info('Tất cả stream · theo ID','origin');
+  if(t.entry)button('API chính · '+(t.issue&&t.st?t.st:t.entry.sv||t.entry.ti),'cost',t.entry);
+  if(t.slow)button('Bước lâu nhất · '+fmtMs(t.slow.ms)+' · '+t.slow.ti,'cost',t.slow);
+  if(t.fl){
+    const x=t.fl,step=x.api&&x.api.Step;
+    button((step?'Lỗi ở bước #'+step:'Lỗi đầu tiên')+' · '+(x.api?x.ti+' · ':'')+why(x)+' · '+x.sv,'failure',x);
+    if(!t.entry&&x.api&&x.k&&x.sv&&t.id){
+      const after=t.logs.filter(y=>y.sv===x.sv&&y.k>x.k&&y.api&&y.api.Status==='SUCCESS');
+      if(after.length)button('Sau lỗi · '+after.length+' bước thành công','later',after[0]);
+    }
+  }
+  panel.hidden=!panel.childElementCount;
+}
+function axis(){
+  const on=timed();
+  const tree=treeOn();
+  $('views').hidden=!cur?.id||!cur.calls?.length;
+  $('timeTab').hidden=!cur?.range;
+  $('rc').classList.toggle('treeMode',tree);
+  $('treeTab').classList.toggle('on',tree);
+  $('treeTab').setAttribute('aria-pressed',String(tree));
+  $('timeTab').classList.toggle('on',on&&!tree);
+  $('treeMeta').hidden=!tree;
+  if(tree){
+    const other=cur.logs.length-cur.calls.length;
+    $('treeInfo').textContent=[cur.calls.length+' API',cur.estimated?'≈ '+cur.estimated+' liên kết suy đoán':'',cur.unlinked?cur.unlinked+' chưa rõ cha':''].filter(Boolean).join(' · ');
+    $('otherLogs').hidden=!other;
+    const errors=cur.nb-cur.calls.filter(x=>x.lv==='e').length;
+    const warnings=cur.nw-cur.calls.filter(x=>x.lv==='w').length;
+    $('otherLogs').textContent=['Xem thêm '+other+' log khác',errors?errors+' lỗi':'',warnings?warnings+' cảnh báo':''].filter(Boolean).join(' · ')+' →';
+  }
+  $('listTab').classList.toggle('on',!on);
+  $('rowSort').textContent='Thời gian '+(lasc?'↑':'↓');
+  $('timeTab').setAttribute('aria-pressed',String(on&&!tree));
+  $('listTab').setAttribute('aria-pressed',String(!on));
+  document.querySelector('.mp .lh').hidden=on;
+  $('rowSort').title=lasc?'Cũ đến mới':'Mới đến cũ';
+  $('timeaxis').hidden=$('axisnote').hidden=!on;
+  if(on){
+    $('slowKey').textContent='Chậm ≥ '+fmtMs(dsl);
+    $('timeaxis').title=$('axisnote').textContent+' · Ngưỡng chậm được đặt trong Dashboard';
+    if(!activeRange()){$('scale').textContent='Chưa có thời lượng';return}
+    const n=activeRange().length;
+    $('scale').innerHTML=[0,.25,.5,.75,1].map(r=>'<span>'+Math.round(r*n).toLocaleString('vi-VN')+(r?'':' ms')+'</span>').join('');
+  }
+}
+function activeRange(){return (treeOn()||lf==='api')&&cur.apiRange||cur.range}
+function waterRow(x,i,ordinal){
+  const r=activeRange(), left=!r||x.start==null?0:100*(x.start-r.from)/r.length;
+  const width=r?100*(x.ms||0)/r.length:0;
+  const status=x.api?x.api.Status||'Chưa rõ':LV[x.lv][0];
+  const detail=[x.api?.Step?'#'+x.api.Step:'',x.caller?x.caller.sv+' → '+x.sv:x.sv,status].filter(Boolean).join(' · ');
+  const label=x.sv||x.ti;
+  const tooltip=[label,x.ti,detail,speed(x.ms)==='slow'&&'Chậm ≥ '+fmtMs(dsl),x.basis&&(x.estimated?'Suy đoán · ':'')+x.basis,x.t&&'Ghi log '+x.t,r&&x.start!=null&&'≈ +'+fmtMs(x.start-r.from),fmtMs(x.ms)].filter(Boolean).join(' · ');
+  const bar=x.ms==null?'':x.start==null?'<span class=unknown>Thiếu mốc giờ</span>':`<span class=bar style="left:min(calc(100% - 3px),${left}%);width:${width}%"></span>`;
+  return `<button type=button data-speed="${speed(x.ms)}" class="lr water ${x.lv}${x.root?' main':''}${i==li?' on':''}" data-i="${i}" ${treeOn()?`data-depth="${x.depth}"`:''} title="${esc(tooltip)}" aria-label="${esc(tooltip)}">
+    ${treeOn()?treeLabel(x):`<span class=svc><span class=ordinal>${ordinal}.</span><span class=serviceText><b>${x.lv==='w'?'🔸 ':''}${hl(label)}</b><small>${hl(x.ti)}</small></span></span>`}<span class=track>${bar}</span><span class=du>${fmtMs(x.ms)}</span></button>`;
+}
+function switchView(mode){
+  timeline=mode!=='list';treeView=mode==='tree';
+  if(lf==='api'||treeView)lf='all';
+  if(treeView)for(const x of cur.calls)x.folded=false;
+  pg=0;rl(1);rd();
+  const chosen=$('ll').querySelector('.on');
+  if(chosen)chosen.scrollIntoView({block:'nearest'});else $('ll').scrollTop=0;
+}
+$('flow').onclick=()=>detail?loadFlow():post(cur.id,'process');
+function prepareTrace(t){
+  t.svs=[...new Set(t.logs.map(x=>x.sv).filter(Boolean))];
+  t.nb=t.logs.filter(x=>x.lv=='e').length;
+  t.nw=t.logs.filter(x=>x.lv=='w').length;
+  prepareTimes(t);
+  t.fl=t.logs.find(x=>x.lv=='e');
+  t.logs.forEach(x=>x.tid=t.id);
+}
+function prep(){D.T.forEach(prepareTrace);const al=[].concat(...D.T.map(t=>t.logs),D.L);APPS=[...new Set(al.map(x=>x.sv).filter(Boolean))].sort();if(!APPS.includes(ta))ta='';
   const f=x=>!ta||x.sv==ta,s=$('tapp');LOOSE.logs=D.L.filter(f);ALL.logs=al.filter(f);MD=new Set(al.map(x=>x.d)).size>1;
-  s.hidden=APPS.length<2;s.innerHTML='<option value="">Mọi application ('+APPS.length+')'+APPS.map(a=>`<option${a==ta?' selected':''}>${esc(a)}`).join('')}
+  s.hidden=!!D.process||APPS.length<2;s.innerHTML='<option value="">Mọi dịch vụ ('+APPS.length+')'+APPS.map(a=>`<option${a==ta?' selected':''}>${esc(a)}`).join('')}
 prep();
-let pg=0;const PS=50;let cur=null,li=-1,tf='all',lf='all',tdesc=1,lasc=0,tab='',DSH=0,grp=localStorage.glgrp||'';const GK={sv:'Application',lv:'Mức log'},gk=x=>grp=='lv'?LV[x.lv][0]:x[grp]||'(không có)';
+let pg=0;const PS=50;let cur=null,li=-1,tf='all',lf='all',tdesc=1,lasc=1,tab='',DSH=0,grp=localStorage.glgrp||'';const GK={sv:'Application',lv:'Mức log'},gk=x=>grp=='lv'?LV[x.lv][0]:x[grp]||'(không có)';
 async function cp(s,b){try{await navigator.clipboard.writeText(s)}catch(x){const a=document.createElement('textarea');a.value=s;document.body.append(a);a.select();document.execCommand('copy');a.remove()}
   if(b){const o=b.innerHTML;b.textContent='✓ đã copy';setTimeout(()=>b.innerHTML=o,1200)}}
-function post(q,act){af.q.value=q;af.act.value=act;af.requestSubmit()}
+af.addEventListener('formdata',e=>{
+  if(detail?.data&&e.formData.get('act')==='ai'){
+    e.formData.set('sid','');e.formData.set('app','');
+  }
+});
+function post(q,act){if(act=='process')sessionStorage.gldsh='';af.q.value=q;af.act.value=act;af.requestSubmit()}
 function chips(box,arr,val,fn){box.innerHTML=arr.map(([v,t])=>`<button type=button class="${v==val?'on':''}" data-v="${v}">${t}</button>`).join('');box.onclick=e=>{const b=e.target.closest('button');if(b)fn(b.dataset.v)}}
 let tpg=0;const TPS=20;
 // chuỗi JSON lồng trong JSON (vd "payload":"{\"clazz\":…}") -> bung ra cho dễ đọc
 const dec=v=>{if(typeof v=='string'&&/^\s*[{[]/.test(v)){try{return dec(JSON.parse(v))}catch(e){return v}}if(v&&typeof v=='object')for(const k in v)v[k]=dec(v[k]);return v};
-const dj=s=>{try{return JSON.stringify(dec(JSON.parse(s)),null,2)}catch(e){return s}};
+const precisionRisk=s=>/(?:^|[^\w])\d{16,}|\.\d{15,}/.test(s);
+const dj=s=>{try{const v=JSON.parse(s);return precisionRisk(s)?fj(s):JSON.stringify(dec(v),null,2)}catch(e){return s}};
 // JSON không parse được (log bị cắt giữa chừng, có ký tự xuống dòng trong chuỗi) vẫn xuống dòng, thụt lề theo ngoặc
 // ponytail: chỉ dàn lại ký tự, không giải mã JSON lồng trong chuỗi như dj
 function fj(s){let o='',d=0,q=0;const nl=()=>'\n'+'  '.repeat(d);for(let i=0;i<s.length;i++){const c=s[i];
@@ -518,101 +1116,215 @@ function fj(s){let o='',d=0,q=0;const nl=()=>'\n'+'  '.repeat(d);for(let i=0;i<s
   else if(c=='{'||c=='['){let j=i+1;while(/\s/.test(s[j]||''))j++;if(s[j]=='}'||s[j]==']'){o+=c+s[j];i=j}else{d++;o+=c+nl()}}
   else if(c=='}'||c==']'){d=Math.max(0,d-1);o+=nl()+c}else if(c==',')o+=c+nl();else o+=c==':'?': ':c}return o}
 const djt=s=>{try{JSON.parse(s);return dj(s)}catch(e){return /^\s*[{[]/.test(s)?fj(s):s}};
-const svs=s=>s.replace(/^erp-|-service$/g,'');
-const bdg=t=>t.kind=='bad'?`<span class="bd ${t.st=='BUSINESS_ERROR'?'warn':'bad'}">${cls(t)}</span>`:t.nb?`<span class="bd bad">${t.nb} log lỗi</span>`:t.nw?`<span class="bd warn">${t.nw} log cảnh báo</span>`:`<span class="bd ${KD[t.kind][0]}">${KD[t.kind][1].slice(2)}</span>`;
+
 function code(s){if(!s)return '<div class=emp>(trống)</div>';let h='',p=0;
   if(/^\s*[{[]/.test(s)&&s.length<3e5)s.replace(/("(?:\\.|[^"\\])*")(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,(m,str,col,i)=>{h+=hl(s.slice(p,i))+'<span class='+(str?col?'jk':'js':/^[tfn]/.test(m)?'jb':'jn')+'>'+hl(str||m)+'</span>'+(col||'');p=i+m.length;return m});
   h+=hl(s.slice(p));const R=s.split('\n');return '<pre class=code>'+h.split('\n').map((l,i)=>{const r=R[i]||'';return '<div data-d='+r.search(/\S|$/)+'>'+(/[{[]\s*$/.test(r)&&R.length>1?'<u class=fo title="Đóng / mở"></u>':'')+l+'</div>'}).join('')+'</pre>'}
 // đóng/mở object, mảng JSON: ẩn các dòng thụt sâu hơn dòng đang đóng
 function refold(pre){let h=-1;for(const d of pre.children){const n=+d.dataset.d;if(h>=0&&n>h){d.hidden=true;continue}d.hidden=false;h=d.classList.contains('cl')?n:-1}}
 document.addEventListener('click',e=>{const f=e.target.closest('.fo');if(!f)return;f.parentNode.classList.toggle('cl');refold(f.closest('pre'))});
-function rt(f){const w=$('tq').value.trim().toLowerCase();
-  let a=D.T.map((t,i)=>[t,i]).filter(([t])=>(!ta||t.svs.includes(ta))&&(tf=='all'||(tf=='e'?t.nb||t.kind=='bad':t.nw))&&(t.id+' '+t.name+' '+t.path).toLowerCase().includes(w));if(!tdesc)a.reverse();
-  if(cur!=ALL&&cur!=LOOSE&&!a.some(p=>p[0]==cur)&&(cur||a.length))return pick(a[0]?a[0][0]:null,1);
-  const np=Math.ceil(a.length/TPS)||1;if(f===0)tpg=0;if(f===1){const k=a.findIndex(p=>p[0]==cur);if(k>=0)tpg=Math.floor(k/TPS)}tpg=Math.min(tpg,np-1);const s=a.slice(tpg*TPS,tpg*TPS+TPS);
-  $('tc').textContent=a.length;$('ts').innerHTML=(tdesc?'Mới nhất ↓':'Cũ nhất ↑');
-  chips($('tfc'),[['all','Tất cả'],['e','Có lỗi'],['w','Cảnh báo']],tf,v=>{tf=v;rt(0)});
-  $('tl').innerHTML=s.map(([t,i])=>`<button type=button class="ti${cur==t?' on':''}" data-i=${i}><b title="${esc(t.name)}">${hl(t.name)}</b>${bdg(t)}${APPS.length>1&&t.svs.length?`<span class=aps title="${esc(t.svs.join('\n'))}"><span class=ap>${esc(t.svs[0])}</span>${t.svs.length>1?`<span class=ap>+${t.svs.length-1}</span>`:''}</span>`:''}<small class=tm>${MD?t.d+' ':''}${t.t} · ${t.logs.length} log${t.dur?' · '+esc(t.dur):''}</small>${t.id?`<small class=tid data-id="${esc(t.id)}" title="${esc(t.id)} — bấm để copy">${hl(t.id.slice(0,8))} ${IC('copy')}</small>`:''}${t.fl?`<small class="stp${t.st=='BUSINESS_ERROR'?' rj':''}">Lỗi đầu tiên: <b>${esc(t.fl.ti)}</b> — ${esc(why(t.fl))}</small>`:''}</button>`).join('')||'<div class=emp>Không có trace nào khớp.</div>';
+function stepLabel(x){
+  return [x.t,x.ti,x.api&&x.api.Step?'#'+x.api.Step:'',x.api&&x.api.URL.split('?')[0]].join(' ');
+}
+function matchesTrace(t,w){
+  if(!w||[t.id,t.name,t.path,...t.svs].join(' ').toLowerCase().includes(w))return true;
+  return t.logs.some(x=>stepLabel(x).toLowerCase().includes(w));
+}
+""" + EXPLORER + r"""
+function rt(f){if(detail)return;const w=$('tq').value.trim().toLowerCase();
+  let a=D.T.map((t,i)=>[t,i]).filter(([t])=>(!ta||t.svs.includes(ta))&&(tf=='all'||(tf=='e'?t.nb||t.kind=='bad':t.nw))&&matchesTrace(t,w));
+  a.sort(([x],[y])=>(x.logs[0].k-y.logs[0].k)*(tdesc?-1:1));
+  const duration=$('durationFilter').value;
+  if(duration==='slow')a.sort(([x],[y])=>(durationOf(y)??-1)-(durationOf(x)??-1));
+  else if(duration)a=a.filter(([t])=>duration==='missing'?durationOf(t)==null:durationOf(t)>=+duration);
+  const status=$('statusFilter').value;
+  if(status==='missing')a=a.filter(([t])=>!t.entry);
+  else if(status==='ok'||status==='bad')a=a.filter(([t])=>t.entry&&statusClass(t)===status);
+  $('sortTime').textContent='Thời gian'+(duration==='slow'?'':tdesc?' ↓':' ↑');
+  const np=Math.ceil(a.length/TPS)||1;if(f===0)tpg=0;if(f===1&&!indexMode){const k=a.findIndex(p=>p[0]==cur);if(k>=0)tpg=Math.floor(k/TPS)}tpg=Math.min(tpg,np-1);const s=a.slice(tpg*TPS,tpg*TPS+TPS);
+
+  resultRows(s,a.length,a.reduce((m,[t])=>Math.max(m,durationOf(t)||0),1));
   $('tpf').hidden=np<2;$('tpn').textContent=(a.length?tpg*TPS+1+'–'+(tpg*TPS+s.length):0)+' / '+a.length+' trace';$('tpp').disabled=!tpg;$('tpx').disabled=tpg>=np-1;
   $('lose').hidden=!LOOSE.logs.length;$('lose').classList.toggle('on',cur==LOOSE);$('ln').textContent=LOOSE.logs.length;
   document.querySelectorAll('[data-md]').forEach(b=>b.classList.toggle('on',!DSH&&(b.dataset.md=='a')==(cur==ALL)))}
 function vis(){const w=$('lq').value.trim().toLowerCase();
-  return cur.logs.map((x,i)=>[x,i]).filter(([x])=>(lf=='all'||x.lv==lf)&&(!w||(x.ti+' '+x.sv+' '+x.m+' '+(x.api?JSON.stringify(x.api):'')).toLowerCase().includes(w))).sort((p,q)=>(grp&&gk(p[0]).localeCompare(gk(q[0])))||(p[0].k-q[0].k)*(lasc?1:-1))}
+  const pairs=cur.logs.map((x,i)=>[x,i]).filter(([x])=>(!serviceOnly||x.sv===serviceOnly)&&(lf=='all'||x.lv==lf||lf=='api'&&x.api)&&(!w||(stepLabel(x)+' '+x.sv+' '+x.thread+' '+x.logger+' '+x.method+' '+x.store+' '+x.user+' '+x.ex+' '+x.keys.join(' ')+' '+x.m+' '+(x.api?JSON.stringify(x.api):'')).toLowerCase().includes(w)));
+  if(treeOn())return callRows(pairs);
+  return pairs.sort((p,q)=>timed()?((p[0].start??Infinity)-(q[0].start??Infinity)||Number(!!q[0].root)-Number(!!p[0].root)):(grp&&gk(p[0]).localeCompare(gk(q[0])))||(p[0].k-q[0].k)*(lasc?1:-1))}
 function pick(t,auto){cur=t;li=-1;lf='all';$('lq').value='';
-  if(t&&auto){const a=vis(),h=a.find(p=>p[0].hit)||a.find(p=>p[0].lv=='e')||a.find(p=>p[0].lv=='w');if(h)li=h[1]}
-  rt(1);rh();rl(1);rd()}
-function rh(){const t=cur;$('mh').hidden=!t;if(!t)return;const nb=t.logs.filter(x=>x.lv=='e').length,nw=t.logs.filter(x=>x.lv=='w').length,ns=new Set(t.logs.map(x=>x.sv).filter(Boolean)).size;
-  $('mn').innerHTML=hl(t.name);$('mn').title=t.name;
-  $('mk').innerHTML=(t.kind?`<span class="bd ${t.st=='BUSINESS_ERROR'&&t.kind=='bad'?'warn':KD[t.kind][0]}">Kết quả cuối: ${cls(t)}</span>`:'')+(nb?`<span class="bd bad">${nb} log lỗi</span>`:'')+(nw?`<span class="bd warn">${nw} log cảnh báo</span>`:'');
-  $('mp').innerHTML=`<span class=pth title="${esc(t.path)}">${hl(t.path)}</span>`+(t.id?`<span class=id id=cid title="Bấm để copy trace ID">Trace ID: ${hl(t.id)} ${IC('copy')}</span>`:'')+`<span>${t.logs.length} log · ${ns} dịch vụ${t.dur?' · '+esc(t.dur):''}</span>`;
-  if(t.id)$('cid').onclick=()=>cp(t.id,$('cid'));$('ma').hidden=$('mr').hidden=!t.id;$('ma').lastChild.data=t.kind=='bad'?' Vì sao lỗi?':' Phân tích';$('mr').onclick=()=>cp(rep(t),$('mr'));
-  const f=t.fl,rj=t.st=='BUSINESS_ERROR';$('msum').hidden=!f;if(f){$('msum').className='sum'+(rj?' rj':'');$('msum').onclick=()=>sel(t.logs.indexOf(f));
-    $('msum').innerHTML=`<b>${esc(t.name)} chưa thành công</b><span>Lỗi đầu tiên</span><div>${f.api&&f.api.Step?'#'+esc(f.api.Step)+' ':''}${esc(f.ti)}${f.sv?' ('+esc(f.sv)+')':''} <small>· log lỗi sớm nhất, là điểm bắt đầu điều tra, chưa chắc là nguyên nhân gốc</small></div><span>Lý do hệ thống ghi</span><div>${esc(why(f))}</div><span>Phân loại</span><div>${rj?'Nghiệp vụ từ chối — hệ thống chạy đúng luồng và từ chối yêu cầu; có phải bug hay không cần đối chiếu yêu cầu nghiệp vụ':'Lỗi kỹ thuật — hệ thống gặp sự cố khi xử lý yêu cầu, không phải một từ chối theo luật nghiệp vụ; cần dev kiểm tra'}</div>`}}
-function rl(f){if(!cur){$('ll').innerHTML='<div class=emp>Không có log nào khớp. Thử nới khoảng thời gian hoặc đổi từ khoá.</div>';$('mf').hidden=true;return}
-  const A=vis(),n=c=>cur.logs.filter(x=>x.lv==c).length,np=Math.ceil(A.length/PS)||1;if(li>=0&&!A.some(p=>p[1]==li)){li=-1;rd()}
+  if(t&&auto&&!traceData().process&&!indexMode&&t.id){const a=vis(),h=a.find(p=>p[0].hit&&p[0].lv=='e')||a.find(p=>p[0].lv=='e')||a.find(p=>p[0].hit)||a.find(p=>p[0].lv=='w');if(h)li=h[1]}
+  rt(1);rh();rl(1);rd();
+  const selected=$('ll').querySelector('.on');
+  if(selected)$('ll').scrollTop=selected.offsetTop-$('ll').offsetTop-Math.max(0,($('ll').clientHeight-selected.offsetHeight)/2);
+  else $('ll').scrollTop=0}
+function rh(){setIndex(indexMode);const t=cur;$('mh').hidden=!t;if(!t)return;
+  if(!t.id)$('flow').hidden=true;
+  $('warningLine').hidden=!t.id||!!t.entry;
+  $('scopeWarning').hidden=!t.id||!t.entry||!t.issue;
+  $('scopeWarning').textContent=t.issue==='Đang lọc service'?'Đang lọc dịch vụ · Xem toàn luồng →':t.issue||'';
+  $('scopeWarning').onclick=$('flow').onclick;
+  $('reason').textContent=(inScope()?'Đang lọc dịch vụ. ':'')+(t.name==='Nhiều API đầu vào'?'Có nhiều API đầu vào. ':'')+'Chưa xác định được kết quả và tổng thời gian API.';
+  $('mh').classList.toggle('partial',!!t.id&&!t.entry);
+  $('mn').textContent=t.entry?t.path:t.id?'Trace '+short(t.id):t.name;
+  $('mn').title=t.entry?t.name:t.path;
+  $('mk').innerHTML=t.id?statusLabel(t):'';
+  $('cid')?.remove();$('mp').replaceChildren();
+  if(t.id){
+    const copy=document.createElement('button');copy.id='cid';copy.className='id';copy.title=t.id+' · Sao chép';
+    copy.innerHTML=(t.entry?'Trace '+esc(short(t.id))+' ':'')+IC('copy');
+    if(t.entry){
+      $('mp').append(copy);
+      const time=document.createElement('time');time.title='Log đầu tiên · '+t.logs[0].d;time.textContent=t.logs[0].t;$('mp').append(time);
+    }else $('mn').after(copy);
+  }
+  $('mp').hidden=!t.entry;
+  metrics(t);
+  if(t.id)$('cid').onclick=()=>cp(t.id,$('cid'));$('ma').hidden=$('mr').hidden=!t.id;$('mr').onclick=()=>cp(rep(t),$('mr'));
+  overview(t)}
+function rl(f){
+  if(!traceData().process)serviceOnly='';
+  $('localScope').hidden=!serviceOnly;
+  $('rc').classList.toggle('singleService',cur?.svs?.length===1);
+  $('rc').classList.toggle('allLogs',cur===ALL||cur===LOOSE);
+  if(cur===ALL||cur===LOOSE)$('mh').hidden=true;
+  $('clearService').hidden=!(ta&&cur===ALL);
+  $('clearService').textContent=ta?'Dịch vụ · '+ta+'  ×':'';
+  $('clearLevel').hidden=!(cur===ALL&&['w','e'].includes(lf));
+  $('clearLevel').textContent=lf==='w'?'Mức log · WARN  ×':'Mức log · ERROR  ×';
+  $('clearLevel').classList.toggle('warn',lf==='w');
+  $('resetLogs').hidden=!(cur===ALL&&(ta||lf!=='all'||$('lq').value));
+  $('localScope').textContent=serviceOnly?'Đang lọc · '+serviceOnly+'   ×':'';
+  $('localScope').onclick=()=>{serviceOnly='';rl(0);rd()};
+  document.querySelectorAll('#proof [data-sv]').forEach(b=>b.setAttribute('aria-pressed',String(serviceOnly===b.dataset.sv)));
+  if(lf=='api'&&!(timed()&&cur.apiRange))lf='all';axis();if(!cur||!cur.logs.length){emptyState();$('mf').hidden=true;return}
+  const A=vis(),scope=(treeOn()?cur.calls:cur.logs).filter(x=>!serviceOnly||x.sv===serviceOnly),n=c=>scope.filter(x=>x.lv==c).length,np=Math.ceil(A.length/PS)||1;if(li>=0&&!A.some(p=>p[1]==li)){li=-1;rd()}
   if(f===0)pg=0;if(f===1&&li>=0)pg=Math.max(0,Math.floor(A.findIndex(p=>p[1]==li)/PS));pg=Math.min(pg,np-1);const a=A.slice(pg*PS,pg*PS+PS);
-  chips($('lfc'),[['all','Tất cả '+cur.logs.length],['e','Lỗi '+n('e')],['w','Cảnh báo '+n('w')]],lf,v=>{lf=v;rl(0)});$('ls').innerHTML=IC('sort')+(lasc?' Cũ → mới':' Mới → cũ');
-  $('lq').placeholder='Tìm trong '+cur.logs.length+' log…';
+  chips($('lfc'),[['all','Tất cả '+scope.length],...(timed()&&!treeOn()&&cur.apiRange?[['api','API '+scope.filter(x=>x.api).length]]:[]),['e','Lỗi '+n('e')],['w','Cảnh báo '+n('w') ]],lf,v=>{lf=v;rl(0);rd();$('ll').scrollTop=0});
+  for(const b of $('lfc').querySelectorAll('[data-v=e],[data-v=w]'))b.toggleAttribute('data-empty',!n(b.dataset.v));
+  $('lq').placeholder=serviceOnly?'Lọc trong '+serviceOnly+'…':'Tìm trong '+cur.logs.length+' log…';
+  $('logTotal').textContent=cur===ALL?A.length+'/'+(D.T.reduce((s,t)=>s+t.logs.length,0)+D.L.length)+' log':'';
   const gc={};if(grp)A.forEach(p=>gc[gk(p[0])]=(gc[gk(p[0])]||0)+1);
-  $('ll').innerHTML=a.map(([x,i],k)=>(grp&&(!k||gk(a[k-1][0])!=gk(x))?`<div class=gh>${GK[grp]}: <b>${esc(gk(x))}</b> · ${gc[gk(x)]} log</div>`:'')+`<button type=button class="lr ${x.lv}${i==li?' on':''}${x.hit?' hit':''}" data-i=${i}><time>${x.t}</time><span class=lv><i></i><span class="bd ${LV[x.lv][1]}">${LV[x.lv][0]}</span></span><b title="${esc(x.ti)}">${x.api&&x.api.Step?'#'+esc(x.api.Step)+' ':''}${hl(x.ti)}${cur==ALL&&x.tid?' <small>'+short(x.tid)+'</small>':''}</b><span class=sv title="${esc(x.sv)}">${hl(x.sv)}</span><span class=du>${esc(x.api&&x.api.Duration||'')}</span></button>`).join('')||'<div class=emp>Không có log nào khớp bộ lọc.</div>';
+  $('ll').innerHTML=a.map(([x,i],k)=>timed()?waterRow(x,i,pg*PS+k+1):(grp&&(!k||gk(a[k-1][0])!=gk(x))?`<div class=gh>${GK[grp]}: <b>${esc(gk(x))}</b> · ${gc[gk(x)]} log</div>`:'')+`<button type=button data-speed="${speed(x.ms)}" class="lr ${x.lv}${i==li?' on':''}${x.hit?' hit':''}" data-i=${i}><time>${x.t}</time><span class=step>${x.api?.Step?'#'+esc(x.api.Step):'—'}</span><span class=lv><span class="bd ${LV[x.lv][1]}">${LV[x.lv][0]}</span></span><b title="${esc(x.ti)}">${hl(x.ti)}${x.lv==='e'&&x.api?.Status?' · '+esc(x.api.Status):''}</b><span class=sv title="${esc(x.sv)}">${hl(x.sv)}</span><span class=du>${x.ms==null?esc(x.api?.Duration||'—'):fmtMs(x.ms)}</span><span class=traceRef title="${esc(x.tid)}">${x.tid?esc(short(x.tid)):'—'}</span></button>`).join('')||'<div class=emp>Không có log nào khớp bộ lọc.</div>';
   const ps=[...new Set([0,pg-1,pg,pg+1,np-1])].filter(i=>i>=0&&i<np).sort((x,y)=>x-y);
   $('pgr').hidden=np<2;$('pgr').innerHTML=`<button type=button class=sm data-p=${pg-1} ${pg?'':'disabled'}>‹</button>`+ps.map((i,k)=>(k&&i-ps[k-1]>1?'<span>…</span>':'')+`<button type=button class="sm${i==pg?' on':''}" data-p=${i}>${i+1}</button>`).join('')+`<button type=button class=sm data-p=${pg+1} ${pg<np-1?'':'disabled'}>›</button>`;
-  $('mf').hidden=false;$('mfn').textContent='Hiển thị '+(A.length?pg*PS+1+'–'+(pg*PS+a.length):0)+' / '+A.length+' log'+(A.length<cur.logs.length?' (lọc từ '+cur.logs.length+')':'')+(cur.full?'':' — mới chỉ có các bước khớp từ khoá');$('more').hidden=!!cur.full}
-function rd(){const x=cur&&cur.logs[li];$('dp').hidden=$('spl').hidden=!x;if(!x)return;const a=vis(),p=a.findIndex(q=>q[1]==li),A=x.api;
+  $('mf').hidden=false;$('mfn').textContent='Hiển thị '+(A.length?pg*PS+1+'–'+(pg*PS+a.length):0)+' / '+A.length+(treeOn()?' API': ' log')+(!treeOn()&&A.length<cur.logs.length?' (lọc từ '+cur.logs.length+')':'')}
+function rd(){const x=cur&&cur.logs[li];
+  $('rc').classList.toggle('inspecting',!!x);
+  $('fs').hidden=!x;
+  if(!x)$('rc').classList.remove('focusMode');$('dp').hidden=$('spl').hidden=!x;if(!x){$('db').replaceChildren();return}const a=vis(),p=a.findIndex(q=>q[1]==li),A=x.api;
+  $('original').hidden=$('around').hidden=!x.lk;
+  $('original').onclick=()=>inspector.original(x.lk);
+  $('around').onclick=()=>inspector.around(x);
+  $('caller').textContent=x.estimated?'≈ Cha ↑':'API cha ↑';
+  $('caller').title=x.basis||'API cha';
+  $('caller').hidden=!x.caller||!cur.logs.includes(x.caller);
+  $('caller').onclick=()=>{if(x.caller)openStep(x.caller)};
   const raw=A?Object.entries(A).map(([k,v])=>k+': '+v).join('\n'):x.m,j=A?'':dj(x.m);
   const tabs=[['Tổng quan',null]].concat(A?[['Request',djt(A['Request Body']||'')],['Response',djt(A.Response||'')],['Headers',A.Headers||'']]:[[j!=x.m?'JSON':'Nội dung',j]],A||j!=x.m?[['Raw',raw]]:[]);
   const tn=(tabs.find(t=>t[0]==tab)||tabs[A?2:1])[0],tv=tabs.find(t=>t[0]==tn)[1],whole=tv==null||tn=='Raw';
-  const kv=[['Service',x.sv],['Trace ID',x.tid],['Thời gian',x.d+' '+x.t]].concat(A?[['Step',A.Step],['URL',A.URL],['Status',A.Status],['Duration',A.Duration]]:[]).filter(r=>r[1]);
-  const warn=x.lv!='i'?(A?'Status: '+(A.Status||'?')+(A.Response?'\n'+A.Response.split('\n').slice(0,6).join('\n').slice(0,300):''):(x.ex||x.m.split('\n')[0]).slice(0,300)):'';
+  const kv=[['Dịch vụ',x.sv],['HTTP',x.http],['API cha',x.caller&&(x.estimated?'≈ ':'')+x.caller.ti],['Trace ID',x.tid],['ID liên kết',(x.keys||[]).filter(k=>k!=x.tid).join(', ')],['Span ID',x.span],['Parent span',x.parent],['Bắt đầu',timed()&&activeRange()&&x.start!=null?'≈ +'+fmtMs(x.start-activeRange().from):''],['Thời gian',x.d+' '+x.t],['Máy',x.source],['Thread',x.thread],['Logger',x.logger],['Class',x.className],['Method',x.method],['Store',x.store],['User',x.user]].concat(A?[['Step',A.Step],['URL',A.URL],['Status',A.Status],['Duration',A.Duration]]:[]).filter(r=>r[1]);
+  const warn=x.lv!='i'?(A?(x.ex?.split('\n').find(Boolean)?.slice(0,300)||why(x)):(x.ex||x.m.split('\n')[0]).slice(0,300)):'';
   $('dpn').textContent='Log '+(p+1)+' / '+a.length;$('dpv').disabled=p<=0;$('dnx').disabled=p<0||p>=a.length-1;
   $('dpv').onclick=()=>{const n=a[p-1];if(n)sel(n[1])};$('dnx').onclick=()=>{const n=a[p+1];if(n)sel(n[1])};
-  $('db').innerHTML=`<h2>${hl(x.ti)}</h2>${warn?`<div class="al ${x.lv}">${x.lv=='e'?'✕':'⚠'} <span>${hl(warn)}</span></div>`:''}
-<div class=meta>${hl([x.d+' '+x.t,x.sv,A&&(A.Step?'#'+A.Step+' ':'')+A.URL].filter(Boolean).join('  ·  '))}</div>
-<div class="pr tbr"><div class=tabs>${tabs.map(t=>`<button type=button data-tab="${t[0]}" class="${t[0]==tn?'on':''}">${t[0]}</button>`).join('')}</div><span style="flex:1"></span><button type=button class="sm b" id=dc>${IC('copy')} Copy</button>${A?`<button type=button class="sm b" id=dcu title="Copy thành lệnh curl — dán vào Postman bằng Import › Raw text">${IC('copy')} Copy cURL</button>`:''}<button type=button class="p sm b" id=da>${IC('spark')} Phân tích</button></div>
+  const state=A?.Status||LV[x.lv][0],cluster=A?.Cluster||x.cluster;
+  const stepTitle=A&&x.sv&&!x.ti.toLowerCase().includes(x.sv.toLowerCase())?x.sv+' · '+x.ti:x.ti;
+  const title=A?.Step?'Bước #'+A.Step:'Log '+(p+1);
+  const facts=[['Dịch vụ',x.sv],['API cha',x.caller&&(x.estimated?'≈ ':'')+x.caller.ti],['Liên kết',x.estimated?'Suy đoán · '+x.basis:x.basis],['Cluster',cluster],['Thời điểm',x.t]].filter(r=>r[1]);
+  $('db').innerHTML=`<div class=stepNumber>${esc(title)}<button type=button class=b id=da title="Mở Hội thoại AI để phân tích log đang chọn">${IC('spark')} ${A?'Phân tích bước':'Phân tích log'}</button></div>
+<h2>${hl(stepTitle)}</h2><div class=stepStatus><span class="bd ${x.lv==='i'&&state==='SUCCESS'?'ok':LV[x.lv][1]}">${esc(state)}</span><span data-speed="${speed(x.ms)}">${fmtMs(x.ms)}</span></div>
+${warn?`<div class="al ${x.lv}"><span>ⓘ</span><span>${hl(warn)}</span></div>`:''}
+<div class=facts>${facts.map(([key,val])=>`<span>${key}</span><b>${esc(val)}</b>`).join('')}</div>
+<div class="pr tbr"><div class=tabs>${tabs.map(t=>`<button type=button data-tab="${t[0]}" class="${t[0]==tn?'on':''}">${t[0]}</button>`).join('')}</div><span style="flex:1"></span><button type=button class="sm b" id=dc aria-label="Copy" title="Copy">${IC('copy')} Copy</button>${A?`<button type=button class="sm b" id=dcu aria-label="Copy cURL" title="Copy thành lệnh curl — dán vào Postman bằng Import › Raw text">${IC('copy')} Copy cURL</button>`:''}</div>
 ${tv==null?`<div class=kv>${kv.map(([k,v])=>`<span>${k}</span><b${k=='Trace ID'?' class=id data-cp title="Bấm để copy"':''}>${hl(v)}</b>`).join('')}</div>${x.ex?'<div class=pl><div>exceptionMessage</div>'+code(x.ex)+'</div>':''}`:code(tv)}
-${!A&&!whole&&j!=x.m?'<p class=note>Payload đã giải mã · bản gốc trong tab Raw</p>':''}`;
+${!A&&!whole&&j!=x.m?'<p class=note>Payload đã giải mã · xem dữ liệu gốc trong '+(x.lk?'Bản gốc':'Raw')+'</p>':''}`;
+  $('db').scrollTop=0;
+  const overviewTab=$('db').querySelector('[data-tab="Tổng quan"]');
+  if(A)overviewTab.parentNode.append(overviewTab);
+  if(A)$('db').append($('dcu'));
+  if(tv==null||!tv)$('dc').classList.add('inlineCopy');
   if(A)$('dcu').onclick=()=>cp(curl(A),$('dcu'));
   $('db').onclick=e=>{const b=e.target.closest('[data-tab],[data-cp]');if(!b)return;if(b.dataset.tab){tab=b.dataset.tab;rd()}else cp(x.tid)};
   $('dc').onclick=()=>cp(whole?raw:tv,$('dc'));
   $('da').onclick=()=>post(x.tid?'Trong trace '+x.tid+', giải thích log lúc '+x.t+' ('+x.ti.slice(0,120)+'): ý nghĩa, nguyên nhân và cách xử lý nếu là lỗi.':'Giải thích log này: ý nghĩa, nguyên nhân và cách xử lý nếu là lỗi.\n'+x.m.slice(0,1500),'ai')}
 function sel(i){li=i;rl(1);rd();const e=$('ll').querySelector('.on');if(e)e.scrollIntoView({block:'nearest'})}
-$('tl').onclick=e=>{const c=e.target.closest('.tid');if(c)return cp(c.dataset.id,c);const b=e.target.closest('.ti');if(b)pick(D.T[b.dataset.i],1)};$('ll').onclick=e=>{const b=e.target.closest('.lr');if(b)sel(+b.dataset.i)};
-$('tq').oninput=()=>rt(0);$('tapp').onchange=e=>{ta=e.target.value;prep();const ok=t=>!ta||t.svs.includes(ta);pick(cur==ALL||cur==LOOSE||cur&&ok(cur)?cur:D.T.find(ok)||null,1);$('cnt').textContent=D.T.filter(ok).length+' trace · '+ALL.logs.length+' log đã tải'};$('lq').oninput=()=>rl(0);$('ts').onclick=()=>{tdesc=!tdesc;rt(0)};$('ls').onclick=()=>{lasc=!lasc;rl(0)};
+$('ll').onclick=e=>{
+  const b=e.target.closest('.lr');if(!b)return;
+  const x=cur.logs[+b.dataset.i];
+  if(treeOn()&&e.target.closest('[data-fold]')){
+    x.folded=!x.folded;rl();rd();return;
+  }
+  if(cur===ALL&&e.target.closest('.traceRef')&&x.tid){
+    const trace=D.T.find(t=>t.id===x.tid);
+    if(trace)return openDetail(trace,true);
+  }
+  sel(+b.dataset.i);
+};
+$('clearService').onclick=()=>{$('tapp').value='';$('tapp').onchange({target:$('tapp')})};
+$('clearLevel').onclick=()=>{lf='all';rl(0);rd()};
+$('resetLogs').onclick=()=>{lf='all';$('lq').value='';$('clearService').click()};
+$('tq').oninput=()=>rt(0);$('tapp').onchange=e=>{ta=e.target.value;prep();if(cur===ALL||cur===LOOSE){
+  li=-1;rt(0);rh();rl(0);rd()
+}else{setIndex(true);pick(D.T.find(t=>!ta||t.svs.includes(ta))||null)}
+$('cnt').textContent=D.T.filter(t=>!ta||t.svs.includes(ta)).length+' trace · '+ALL.logs.length+' log đã tải'};$('lq').oninput=()=>{if(lf=='api'&&$('lq').value.trim())lf='all';rl(0);rd()};$('rowSort').onclick=()=>{lasc=!lasc;rl(0)};
 $('pgr').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){pg=+b.dataset.p;rl();$('ll').scrollTop=0}};
 $('tpp').onclick=()=>{tpg--;rt();$('tl').scrollTop=0};$('tpx').onclick=()=>{tpg++;rt();$('tl').scrollTop=0};
-$('lose').onclick=()=>pick(LOOSE,1);$('dx').onclick=()=>{li=-1;rl();rd()};const tfs=v=>{const c=$('g3').classList.toggle('fs',v);localStorage.glfs=c?1:'';$('vtg').textContent=c?'›':'‹';$('vtg').title=c?'Mở danh sách trace':'Đóng danh sách trace'};tfs(!!localStorage.glfs);if(!D.T.length){const k=localStorage.glfs||'';tfs(true);localStorage.glfs=k}/* không có trace nào -> tự đóng cột trace cho log rộng chỗ, không đổi lựa chọn đã lưu */$('fs').onclick=$('vtg').onclick=()=>tfs();
-if(+localStorage.gllw)$('g3').style.setProperty('--lw',localStorage.gllw+'px');
-$('vsp').onpointerdown=e=>{if(e.target.id=='vtg'||$('g3').classList.contains('fs'))return;e.preventDefault();const x0=e.clientX,w0=document.querySelector('.lp').offsetWidth,mv=v=>{const w=Math.round(Math.max(180,Math.min(innerWidth-360,w0+v.clientX-x0)));$('g3').style.setProperty('--lw',w+'px');localStorage.gllw=w},up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up)};addEventListener('pointermove',mv);addEventListener('pointerup',up)};
-if($('nar'))$('nar').onclick=()=>openp($('tpop'),$('stm'));
-// kéo thanh ngang để đổi chiều cao phần chi tiết; nhớ lại cho lần sau
-if(+localStorage.gldh)$('dp').style.height=localStorage.gldh+'px';
+$('lose').onclick=backToList;$('dx').onclick=()=>{li=-1;rl();rd()};$('fs').onclick=()=>$('rc').classList.toggle('focusMode');
+function backToList(){setIndex(false);timeline=false;serviceOnly='';pick(LOOSE,1)}
+function showNotes(D=traceData()){proof(D);$('foot').hidden=!D.notes;$('footnote').textContent=D.notes}showNotes();
+$('nar').onclick=()=>openp($('tpop'),$('stm'));
 // kéo mép trái tiêu đề cột Application để đổi độ rộng cột
 if(+localStorage.glaw)$('g3').style.setProperty('--aw',localStorage.glaw+'px');
 $('rz').onpointerdown=e=>{e.preventDefault();const x0=e.clientX,w0=$('rz').parentNode.offsetWidth-10,mv=v=>{const w=Math.round(Math.max(60,Math.min(420,w0+x0-v.clientX)));$('g3').style.setProperty('--aw',w+'px');localStorage.glaw=w},up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up)};addEventListener('pointermove',mv);addEventListener('pointerup',up)};
-$('spl').onpointerdown=e=>{e.preventDefault();const mv=v=>{const r=$('rc').getBoundingClientRect(),h=Math.round(Math.max(110,Math.min(r.height-150,r.bottom-v.clientY)));$('dp').style.height=h+'px';localStorage.gldh=h},up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up)};addEventListener('pointermove',mv);addEventListener('pointerup',up)};
-document.querySelectorAll('[data-md]').forEach(b=>b.onclick=()=>pick(b.dataset.md=='a'?ALL:D.T[0]||(D.L.length?LOOSE:null),1));
-$('ma').onclick=()=>post(cur.kind=='bad'?'Vì sao trace '+cur.id+' lần này lỗi? Trả lời theo 4 phần: 1) Điều đã quan sát được, 2) Nguyên nhân nghi ngờ, 3) Log làm bằng chứng (thời gian, service, trích dòng log), 4) Bước kiểm tra tiếp theo. Lỗi đầu tiên chỉ là điểm bắt đầu điều tra, chưa chắc là nguyên nhân gốc; điều gì chưa đủ bằng chứng thì nói rõ là chưa chắc.':'Tổng quan trace '+cur.id+': đi qua những bước nào, kết quả, có lỗi gì không?','ai');$('more').onclick=()=>post(cur.id,'search');
-addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)||!cur)return;const d={ArrowDown:1,ArrowUp:-1}[e.key];
+$('spl').onpointerdown=e=>{
+  e.preventDefault();
+  const r=$('rc').getBoundingClientRect();
+  const mv=v=>$('rc').style.setProperty('--detailWidth',Math.min(r.width*.55,Math.max(320,r.right-v.clientX))+'px');
+  const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up)};
+  addEventListener('pointermove',mv);addEventListener('pointerup',up)
+};
+document.querySelectorAll('[data-md]').forEach(b=>b.onclick=()=>{
+  if(b.dataset.md==='a'){setIndex(false);timeline=false;lasc=0;pick(ALL)}
+  else showResults()
+});
+$('ma').onclick=()=>post(cur.kind=='bad'?'Vì sao trace '+cur.id+' lần này lỗi? Trả lời theo 4 phần: 1) Điều đã quan sát được, 2) Nguyên nhân nghi ngờ, 3) Log làm bằng chứng (thời gian, service, trích dòng log), 4) Bước kiểm tra tiếp theo. Lỗi đầu tiên chỉ là điểm bắt đầu điều tra, chưa chắc là nguyên nhân gốc; điều gì chưa đủ bằng chứng thì nói rõ là chưa chắc.':'Tổng quan trace '+cur.id+': đi qua những bước nào, kết quả, có lỗi gì không?','ai');
+addEventListener('keydown',e=>{if(document.body.classList.contains('inAI')||indexMode||DSH||document.querySelector('dialog[open]')||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||!cur)return;const d={ArrowDown:1,ArrowUp:-1}[e.key];
   if(e.key=='Escape'&&li>=0)$('dx').onclick();else if(d){e.preventDefault();const a=vis(),p=a.findIndex(q=>q[1]==li),n=a[p<0?0:p+d];if(n)sel(n[1])}});
-pick(D.T[0]||(D.L.length?LOOSE:null),1);
+showResults();
 // làm mới tại chỗ: tải lại dữ liệu, giữ trace/log/bộ lọc đang xem
 let busy=0,art,last=Date.now();
-async function reload(){if(busy)return;busy=1;last=Date.now();if(DSH)dash();$('rb').classList.add('going');try{
-  const b=new URLSearchParams([...new FormData(af)].filter(x=>x[0]!='q'&&x[0]!='act'));b.set('q',D.q);b.set('act','search');b.set('auto','1');
-  const m=(await(await fetch(af.action,{method:'POST',body:b})).text()).match(/<script>const D=(.*?)<\/script>/s);if(!m)throw 0;
-  const N=JSON.parse(m[1]),s=cur&&cur.logs[li],old=cur;D.T=N.T;D.L=N.L;prep();
+async function fetchData(body,signal){
+  const response=await fetch(af.action,{method:'POST',body,signal});
+  if(!response.ok)throw Error('Search failed');
+  const m=(await response.text()).match(/<script>const D=(.*?)<\/script>/s);
+  if(!m)throw Error('Missing log data');
+  return JSON.parse(m[1]);
+}
+async function reload(){
+  if(busy||$('inspect').open)return;
+  if(DSH)dash();
+  if(detail){if(!DSH)await loadFlow();return}
+  busy=1;last=Date.now();$('rb').classList.add('going');try{
+  const b=new URLSearchParams([...new FormData(af)].filter(x=>x[0]!='q'&&x[0]!='act'));b.set('q',D.q);b.set('act',D.process?'process':'search');b.set('auto','1');
+  const N=await fetchData(b);
+  if(detail)return;
+  const s=cur&&cur.logs[li],old=cur;D.T=N.T;D.L=N.L;D.notes=N.notes;D.stats=N.stats;showNotes();prep();
   cur=old==ALL?ALL:old==LOOSE&&D.L.length?LOOSE:old&&D.T.find(t=>t.id==old.id)||D.T[0]||(D.L.length?LOOSE:null);
-  li=s&&cur?cur.logs.findIndex(x=>x.k==s.k&&x.ti==s.ti&&x.tid==s.tid):-1;rt();rh();rl();rd();
+  if(!D.process&&old!==ALL&&old!==LOOSE){
+    if(!D.T.length)setIndex(false);
+    else if(!old||!D.T.some(t=>t.id===old.id))setIndex(true)
+  }
+  li=s&&cur?cur.logs.findIndex(x=>s.lk?x.lk===s.lk:x.k===s.k&&x.sv===s.sv&&x.ti===s.ti&&x.tid===s.tid):-1;rt();rh();rl();rd();
   $('cnt').textContent=D.T.filter(t=>!ta||t.svs.includes(ta)).length+' trace · '+ALL.logs.length+' log đã tải';trng();
-}catch(e){$('upd').textContent='Làm mới lỗi '+new Date().toTimeString().slice(0,8)}busy=0;$('rb').classList.remove('going')}
+}catch(e){$('updatedAt').textContent='Làm mới lỗi '+new Date().toTimeString().slice(0,8)}finally{busy=0;$('rb').classList.remove('going')}}
 // ponytail: chờ xong lượt trước rồi mới hẹn lượt sau, nên Graylog chậm thì tự giãn ra chứ không chồng truy vấn
-function auto(){clearTimeout(art);const n=+$('ar').value;$('ar').classList.toggle('on',n>0);if(n)art=setTimeout(async()=>{if(!document.hidden)await reload();auto()},n*1000)}
+function auto(){clearTimeout(art);const n=+$('ar').value;$('ar').classList.toggle('on',n>0);if(n)art=setTimeout(async()=>{if((!detail||DSH)&&!document.hidden&&!document.body.classList.contains('inAI'))await reload();auto()},n*1000)}
 // đổi phạm vi ngay trên thanh: đối tác / stream / thời gian -> tìm lại với cùng từ khoá
-function rescope(o){for(const k in o)af.elements[k].value=o[k];post(D.q,'search')}
+function rescope(o){for(const k in o)af.elements[k].value=o[k];post(D.q,DSH?'dashboard':D.process&&o.tm?'process':'search')}
+$('sqf').addEventListener('submit',()=>{$('sqf').elements.act.value=DSH?'dashboard':'search'});
 function openp(p,at){p.hidden=false;const r=at.getBoundingClientRect();p.style.left=Math.max(8,Math.min(r.left,innerWidth-p.offsetWidth-10))+'px';p.style.top=r.bottom+8+'px'}
 // ô thời gian 2 dòng: tên khoảng + giờ cụ thể (tính lại mỗi lần làm mới)
 function trng(){const f=d=>('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2),h=d=>d.toTimeString().slice(0,5),m=SC.tm.split('~'),b=m[1]?new Date(m[1]):new Date(),a=m[1]?new Date(m[0]):new Date(b-SC.secs*1000),z=-b.getTimezoneOffset()/60;
-  $('tml').textContent=m[1]?'Tuỳ chọn':SC.tm+' gần nhất';$('tmr').textContent=f(a)+' '+h(a)+'–'+(f(a)==f(b)?'':f(b)+' ')+h(b)+' · UTC'+(z<0?'':'+')+z;$('upd').textContent='Cập nhật '+new Date().toTimeString().slice(0,8)}
+  $('tml').textContent=m[1]?'Tuỳ chọn':SC.tm+' qua';$('tmr').textContent=f(a)+' '+h(a)+'–'+(f(a)==f(b)?'':f(b)+' ')+h(b)+' · UTC'+(z<0?'':'+')+z;$('stm').title=$('tmr').textContent;$('updatedAt').textContent='Cập nhật '+new Date().toTimeString().slice(0,8)}
 trng();
 $('sp').onchange=()=>rescope({name:$('sp').value,sid:'',app:''});
 $('stm').onchange=()=>{const v=$('stm').value;if(v=='?'){$('stm').value=SC.tm;openp($('tpop'),$('stm'))}else rescope({tm:v})};
@@ -630,26 +1342,26 @@ document.querySelector('.mp').addEventListener('contextmenu',e=>{if(!cur||!e.tar
   m.innerHTML=Object.keys(GK).map(k=>`<button type=button data-g=${k}>${grp==k?'✓ ':''}Nhóm theo ${GK[k]}</button>`).join('')+(grp?'<button type=button data-g="">Bỏ nhóm</button>':'')+(x&&x.sv?`<button type=button data-f="${esc(x.sv)}">Chỉ xem ${esc(x.sv)}</button>`:'')+($('lq').value?'<button type=button data-f="">Bỏ lọc</button>':'');
   m.hidden=false;m.style.left=Math.min(e.clientX,innerWidth-m.offsetWidth-8)+'px';m.style.top=Math.min(e.clientY,innerHeight-m.offsetHeight-8)+'px'});
 // ponytail: tìm theo cụm từ nguyên văn (không theo field), giá trị dài hơn 200 ký tự thì bỏ qua
-document.addEventListener('click',e=>{const v=e.target.closest('.code .js,.code .jn');if(!v||String(getSelection()))return;let s=v.textContent;try{s=String(JSON.parse(s))}catch(x){}s=s.trim();if(!s||s.length>200)return;
+document.addEventListener('click',e=>{const v=e.target.closest('.code .js,.code .jn');if(!v||String(getSelection()))return;let s=v.textContent;if(v.classList.contains('js'))try{s=String(JSON.parse(s))}catch(x){}s=s.trim();if(!s||s.length>200)return;
   const p='"'+s.replace(/(["\\])/g,'\\$1')+'"',b=(t,q)=>`<button type=button data-q="${esc(q)}">${t}</button>`;
   m.innerHTML=b('Tìm theo giá trị này',p)+(D.q?b('Thêm vào bộ lọc','('+D.q+') AND '+p):'')+b('Loại trừ',(D.q?'('+D.q+') AND ':'')+'NOT '+p);
   m.hidden=false;m.style.left=Math.min(e.clientX,innerWidth-m.offsetWidth-8)+'px';m.style.top=Math.min(e.clientY,innerHeight-m.offsetHeight-8)+'px'});
 m.onclick=e=>{const b=e.target.closest('button');if(!b)return;if('q' in b.dataset){m.hidden=true;return post(b.dataset.q,'search')}if('g' in b.dataset)localStorage.glgrp=grp=b.dataset.g;else $('lq').value=b.dataset.f;m.hidden=true;rl(0)};
 addEventListener('mousedown',e=>{if(!m.contains(e.target))m.hidden=true});}
 // Dashboard: số do Graylog đếm (không dính giới hạn 500 bản ghi); bấm status -> api có status đó; bấm số -> mở log tương ứng
-let DG=null,dst='',dso=[],dap='',DAP=[];const DF=()=>DG&&DG.f||{st:'api_status',api:'url_path',app:'application'},sq=s=>(DG.sq||{})[s]||DF().st+':'+s,dq=()=>[D.q&&'('+D.q+')',dap&&DF().app+':"'+dap.replace(/(["\\])/g,'\\$1')+'"'].filter(Boolean).join(' AND ');const SCOL={SUCCESS:'#2fb170',BUSINESS_ERROR:'#f0a020',ERROR:'#ef5350'},SLW=[200,500,1000,2000,3000,5000,10000],fms=v=>v%1000?v+' ms':v/1000+' giây';let dsl=+localStorage.glslow||1000,dsc=!SLW.includes(dsl);
+let DG=null,dst='',dso=[],dap='',DAP=[];const DF=()=>DG&&DG.f||{st:'api_status',api:'url_path',app:'application'},sq=s=>(DG.sq||{})[s]||DF().st+':'+s,dq=()=>[D.q&&'('+D.q+')',dap&&DF().app+':"'+dap.replace(/(["\\])/g,'\\$1')+'"'].filter(Boolean).join(' AND ');const SCOL={SUCCESS:'var(--successBar)',BUSINESS_ERROR:'var(--warnBar)',ERROR:'var(--errorBar)'},SLW=[200,500,1000,2000,3000,5000,10000],fms=v=>v%1000?v+' ms':v/1000+' giây';let dsc=!SLW.includes(dsl);
 async function dash(){if(!DG)$('dash').innerHTML='<div class=emp>Đang đếm…</div>';
   try{const b=new URLSearchParams([...new FormData(af)].filter(x=>x[0]!='q'&&x[0]!='act'));b.set('q',dq());b.set('slow',dsl);
     DG=await(await fetch(af.action.replace(/ask$/,'agg'),{method:'POST',body:b})).json();if(!dap)DAP=DG.app;rdash()}
   catch(e){$('dash').innerHTML='<div class=emp>Không đếm được. Kiểm tra từ khoá đang tìm (phải là cú pháp Graylog hợp lệ) hoặc kết nối tới server.</div>'}}
 function rdash(){if(dst&&!DG.st.some(x=>x[0]==dst))dst='';sessionStorage.gldst=JSON.stringify({dst,dso});const tot=DG.st.reduce((s,x)=>s+x[1],0),slow=Object.fromEntries(DG.slow),last=Object.fromEntries(DG.last),A={},sl=fms(dsl);
   DG.api.forEach(([p,s,n])=>{const a=A[p]=A[p]||{p,n:0,slow:slow[p]||0,last:Math.floor((last[p]||0)/1000)*1000};a[s]=n;a.n+=n});
-  Object.values(A).forEach(a=>a.pe=((a.BUSINESS_ERROR||0)+(a.ERROR||0))/a.n*100);
+  Object.values(A).forEach(a=>{a.errors=(a.BUSINESS_ERROR||0)+(a.ERROR||0);a.pe=a.errors/a.n*100});
   // sắp xếp nhiều cột: mỗi lần bấm là sắp lại trên bảng đã sắp trước đó (số = thứ tự bấm), nên cột bấm sau cùng quyết định, các cột trước giữ thứ tự khi bằng nhau
-  const ks=dso.length?dso:[[dst||'n',1]],rows=Object.values(A).filter(a=>!dst||a[dst]).sort((x,y)=>{for(const[k,d]of[...ks].reverse()){const c=(k=='p'?x.p.localeCompare(y.p):(y[k]||0)-(x[k]||0))*d;if(c)return c}return 0}),col=s=>SCOL[s]||'#8b8b8b',
+  const ks=dso.length?dso:[[dst||'n',1]],rows=Object.values(A).filter(a=>!dst||a[dst]).sort((x,y)=>{for(const[k,d]of[...ks].reverse()){const c=(k=='p'?x.p.localeCompare(y.p):(y[k]||0)-(x[k]||0))*d;if(c)return c}return 0}),col=s=>SCOL[s]||'var(--muted)',
     th=(c,l)=>{const i=ks.findIndex(x=>x[0]==c);return `<th data-o=${c}${i<0?'':' class=on'}>${l} ${i<0?'<i>↕</i>':(ks[i][1]>0?'↓':'↑')+(ks.length>1?'<sup>'+(i+1)+'</sup>':'')}</th>`},td=(a,c,s)=>a[c]?`<td data-s="${s}">${a[c]}</td>`:'<td class=z>0</td>';
   // lỗi là gì: donut theo loại lỗi (10 loại nhiều nhất + phần còn lại màu xám), mỗi dòng kèm application · api bị nhiều nhất
-  const E=(DG.err||[]).filter(x=>!dst||x[0]==dst),et=E.reduce((a,x)=>a+x[2],0),ECOL=['#5b93ff','#f0a020','#ef5350','#2fb170','#b07cff','#26c6da','#ff7fb0','#c0ca33','#ff8a50','#8d9db6'];
+  const E=(DG.err||[]).filter(x=>!dst||x[0]==dst),et=E.reduce((a,x)=>a+x[2],0),ECOL=['var(--errorBar)','var(--late)','var(--pu)','var(--timing)','var(--warnBar)','#ae5481','#5377a7','#aa875b','#b86958','#8d9db6'];
   let eo=25;const edn=E.slice(0,10).map((x,i)=>[x[1],x[2],ECOL[i]]).concat(E.length>10?[['Các lỗi khác',E.slice(10).reduce((a,x)=>a+x[2],0),'#666']]:[]).map(([w,n,c])=>{const p=n/et*100,r=`<circle r=15.915 cx=21 cy=21 fill=none stroke="${c}" stroke-width=5 stroke-dasharray="${p} ${100-p}" stroke-dashoffset=${eo}><title>${esc(w)}: ${n} (${p.toFixed(1)}%)</title></circle>`;eo-=p;return r}).join('');
   // donut: chu vi 100 nên phần trăm chính là độ dài nét
   let off=25;const donut=DG.st.map(([s,n])=>{const p=n/tot*100,c=`<circle data-st="${esc(s)}" r=15.915 cx=21 cy=21 fill=none stroke="${col(s)}" stroke-width=${dst==s?7:5} stroke-dasharray="${p} ${100-p}" stroke-dashoffset=${off} opacity=${!dst||dst==s?1:.3}><title>${esc(s)}: ${n} (${p.toFixed(1)}%)</title></circle>`;off-=p;return c}).join('');
@@ -662,61 +1374,327 @@ function rdash(){if(dst&&!DG.st.some(x=>x[0]==dst))dst='';sessionStorage.gldst=J
   const AP={};DAP.forEach(([p,s,n])=>{const a=AP[p]=AP[p]||{p,n:0};a[s]=n;a.n+=n});const aps=Object.values(AP).sort((x,y)=>y.n-x.n),amax=Math.max(1,...aps.map(a=>a.n)),
     aph=aps.length>1?'<h3>Theo application<small>bấm một application để xem riêng biểu đồ và bảng API của nó</small></h3><div class=dlg>'+aps.map(a=>`<button type=button class="dab${dap==a.p?' on':''}" data-ap="${esc(a.p)}"><b>${esc(a.p)}</b><span class=br>${Object.keys(a).filter(s=>s!='p'&&s!='n').sort((x,y)=>(x!='SUCCESS')-(y!='SUCCESS')||(x=='ERROR')-(y=='ERROR')).map(s=>`<u style="width:${a[s]/amax*100}%;background:${col(s)}" title="${esc(s)}: ${a[s]}"></u>`).join('')}</span><span>${a.n}<small>${(a.BUSINESS_ERROR||0)+(a.ERROR||0)} lỗi</small></span></button>`).join('')+'</div>':'';
   // câu kết luận đầu Dashboard; chỉ hiện khi status đúng 3 nhóm quen thuộc (bảng đếm theo level/source thì không kết luận bừa)
+  const ticks=[...new Set([0,1,2,3,4].map(i=>Math.round(hmax*i/4)))];
+  const dates=[...new Set([0,1,2,3].map(i=>Math.round((nb-1)*i/3)))];
   const cnt=k=>(DG.st.find(x=>x[0]==k)||[0,0])[1],kE=cnt('ERROR'),kB=cnt('BUSINESS_ERROR'),EA=DG.err||[],hm=t=>tf(t)+new Date(t).toTimeString().slice(5,8),lt=Math.max(0,...Object.values(last)),le=Math.max(0,...EA.flatMap(x=>x[4].map(p=>p[3]||0))),rg=esc($('tml').textContent+(dap?' · '+dap:'')),
-    sumh=!tot||!DG.st.every(x=>SCOL[x[0]])?'':kE+kB?`<div class=dsum><b>Có ${kE} lượt gọi lỗi kỹ thuật, ${kB} lượt bị nghiệp vụ từ chối trong ${tot} lượt</b> · ${rg}${le?' · lỗi gần nhất lúc '+hm(le):''}${EA[0]?`<button type=button data-eq="${esc(sq(EA[0][0])+' AND '+EA[0][3])}">Nhiều nhất: “${esc(EA[0][1])}” ở ${esc(EA[0][4][0][1])} (${EA[0][2]} lần) — bấm để mở các log đó</button>`:''}</div>`
-      :`<div class="dsum ok"><b>Chưa ghi nhận lỗi trong log đã nhận</b> · ${rg} · ${tot} lượt gọi${lt?' · log cuối lúc '+hm(lt):''}<small>Chỉ dựa trên log: service ngừng gửi log thì không hiện ở đây.</small></div>`;
-  $('dash').innerHTML=sumh+aph+`<h3>Status${dap?' · '+esc(dap):''}<small>${tot} log API (mỗi log là một lượt gọi)${D.q?' khớp “'+esc(D.q)+'”':''} · bấm một status để xem các API có status đó</small></h3>`+(tot?`<div class=dch><svg class=dn viewBox="0 0 42 42">${donut}<text x=21 y=20.5 text-anchor=middle>${tot}</text><text x=21 y=25.5 text-anchor=middle class=s>log API</text></svg><div class=dlg>`+
-    DG.st.map(([s,n])=>`<button type=button class="dsb${dst==s?' on':''}" data-st="${esc(s)}" style="--c:${col(s)}" title="${esc(s)}"><b>${esc(SL[s]||s)}</b><span>${n}<small>${(n/tot*100).toFixed(1)}%</small></span></button>`).join('')+
-    `</div><div class=dtl><div><span>${dst?esc(dst):'Số log API'} theo thời gian</span><span>cao nhất ${hmax} / cột</span></div><svg viewBox="0 0 ${nb} 100" preserveAspectRatio=none>${bars}</svg><div><span>${T.length?tf(t0):''}</span><span>${T.length?tf(t0+(nb-1)*step):''}</span></div></div></div>`:'<div class=emp>Không có log API nào trong phạm vi này.</div>')+
+    sumh=!tot||!DG.st.every(x=>SCOL[x[0]])?'':kE+kB?`<div class=dsum><b>Có ${kE} log lỗi kỹ thuật, ${kB} log BUSINESS_ERROR trong ${tot} log</b> · ${rg}${le?' · lỗi gần nhất lúc '+hm(le):''}${EA[0]?`<button type=button data-eq="${esc(sq(EA[0][0])+' AND '+EA[0][3])}">Nhiều nhất: “${esc(EA[0][1])}” ở ${esc(EA[0][4][0][1])} (${EA[0][2]} lần) — bấm để mở các log đó</button>`:''}</div>`
+      :`<div class="dsum ok"><b>Chưa ghi nhận lỗi trong log đã nhận</b> · ${rg} · ${tot} log${lt?' · log cuối lúc '+hm(lt):''}<small>Chỉ dựa trên log: service ngừng gửi log thì không hiện ở đây.</small></div>`;
+  $('dash').innerHTML=(D.q||dap?'<div class=dscope>'+esc([dap,D.q].filter(Boolean).join(' · '))+'</div>':'')+`<h3 hidden>Trạng thái${dap?' · '+esc(dap):''}<small>${tot} log API${D.q?' khớp “'+esc(D.q)+'”':''} · bấm một status để xem các API có status đó</small></h3>`+(tot?`<div class="dch volume"><svg class=dn viewBox="0 0 42 42">${donut}<text x=21 y=20.5 text-anchor=middle>${tot}</text><text x=21 y=25.5 text-anchor=middle class=s>log API</text></svg><div class=dlg>`+
+    `<div class="dsb count"><b>Log API</b><span>${tot.toLocaleString('vi-VN')}</span></div>`+
+    DG.st.map(([s,n])=>`<button type=button class="dsb${dst==s?' on':''}" data-st="${esc(s)}" style="--c:${col(s)}" title="${esc(s)}"><b>${esc(SL[s]||s)}</b><span>${n.toLocaleString('vi-VN')}<small>${(n/tot*100).toFixed(1)}%</small></span></button>`).join('')+
+    `</div><div class=dtl><div><span>${dst?esc(dst):'Log'} theo thời gian</span><span>cao nhất ${hmax} / cột</span></div><div class=plot>${ticks.map(y=>`<span style="bottom:${y*100/hmax}%"><i>${y}</i></span>`).join('')}<svg viewBox="0 0 ${nb} 100" preserveAspectRatio=none>${bars}</svg></div><div class=dates>${T.length?dates.map(i=>`<span>${tf(t0+i*step)}</span>`).join(''):''}</div></div></div>`:'<div class=emp>Không có log API nào trong phạm vi này.</div>')+
     (E.length?`<h3>Lỗi là gì<small>${et} lỗi · ${E.length} loại${E.length>10?', hiện 10 loại nhiều nhất':''} · bấm một dòng để mở các log đó</small></h3><div class=dch style="grid-template-columns:132px minmax(0,1fr);align-items:start"><svg class=dn viewBox="0 0 42 42">${edn}<text x=21 y=20.5 text-anchor=middle>${et}</text><text x=21 y=25.5 text-anchor=middle class=s>lỗi</text></svg><div class=dlg>`+
     E.slice(0,10).map(([s,w,n,q,pl],i)=>`<button type=button class=dab style="grid-template-columns:10px minmax(0,1fr) 18% 170px" data-eq="${esc(sq(s)+' AND '+q)}"><i style="width:10px;height:10px;border-radius:50%;background:${ECOL[i]}"></i><span class=ew><b style="display:block" title="${esc(w)}">${esc(w)}</b><small style="display:block;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(pl[0][0]+' · '+pl[0][1])}${pl.length>1?` (${pl[0][2]}) · và ${pl.length-1} nơi khác`:''}</small><span class=etip><i>Application</i><i>API</i><i>Số lần</i><i>Gần nhất</i>${pl.slice(0,5).map(x=>`<span class=ea>${esc(x[0])}</span><span class=ep>${esc(x[1])}</span><span class=en>${x[2]}</span><span class=et>${x[3]?tf(x[3])+new Date(x[3]).toTimeString().slice(5,8):''}</span>`).join('')}${pl.length>5?`<em>… và ${pl.length-5} nơi khác</em>`:''}</span></span><span class=br><u style="width:${n/E[0][2]*100}%;background:${ECOL[i]}"></u></span><span style="text-align:right">${n}<small>${(n/et*100).toFixed(1)}%</small><small style="color:${col(s)};opacity:1">${esc(SL[s]||s)}</small></span></button>`).join('')+'</div></div>':'')+
-    `<h3>${dst?'API có '+esc(dst):'Theo API'}<small>${rows.length} API · bấm tên API hoặc một con số để mở log tương ứng</small><label class=dsl>Ngưỡng chậm <select id=dsl>${SLW.map(v=>`<option value=${v}${!dsc&&v==dsl?' selected':''}>≥ ${fms(v)}`).join('')}<option value=0${dsc?' selected':''}>Nhập số…</select>${dsc?`<input id=dsn type=number min=1 max=9999999 value=${dsl}> ms`:''}</label>${dso.length?'<button type=button class=dsr id=dsr>Bỏ sắp xếp</button>':''}</h3><table class=dt><tr>${th('p','API')}${th('n','Số call')}${th('BUSINESS_ERROR','Nghiệp vụ từ chối')}${th('ERROR','Lỗi kỹ thuật')}${th('pe','% lỗi')}${th('last','Gần nhất')}${th('slow','≥ '+sl)}</tr>`+
-    rows.map(a=>`<tr data-p="${esc(a.p)}"><td data-s="${dst?esc(sq(dst)):''}">${esc(a.p)}</td>${td(a,'n','')}${td(a,'BUSINESS_ERROR',esc(sq('BUSINESS_ERROR')))}${td(a,'ERROR',esc(sq('ERROR')))}<td>${a.pe.toFixed(1)}%</td><td>${a.last?tf(a.last)+new Date(a.last).toTimeString().slice(5,8):''}</td>${td(a,'slow',esc(DG.slowq))}</tr>`).join('')+'</table>';
-  if($('dsl'))$('dsl').onchange=()=>{const v=+$('dsl').value;dsc=!v;if(v){localStorage.glslow=dsl=v;dash()}else{rdash();$('dsn').select()}};
-  if($('dsn'))$('dsn').onchange=()=>{const v=Math.floor(+$('dsn').value);if(v>0&&v<1e7){localStorage.glslow=dsl=v;dash()}}}
-function setd(v){DSH=v;sessionStorage.gldsh=v?1:'';$('g3').hidden=v;$('dash').hidden=!v;$('dbt').classList.toggle('on',!!v);if(v){document.querySelectorAll('[data-md]').forEach(b=>b.classList.remove('on'));dash()}}
+    `<h3>${dst?'API có '+esc(dst):'Theo API'}<button type=button id=columns aria-pressed=false>Chi tiết</button><label class=dsl>Ngưỡng chậm <select id=dsl>${SLW.map(v=>`<option value=${v}${!dsc&&v==dsl?' selected':''}>≥ ${fms(v)}`).join('')}<option value=0${dsc?' selected':''}>Nhập số…</select>${dsc?`<input id=dsn type=number min=1 max=9999999 value=${dsl}> ms`:''}</label>${dso.length?'<button type=button class=dsr id=dsr>Bỏ sắp xếp</button>':''}</h3><table class=dt><tr>${th('p','API')}${th('n','Log API')}${th('errors','Log lỗi')}${th('BUSINESS_ERROR','Lỗi nghiệp vụ')}${th('ERROR','Lỗi kỹ thuật')}${th('pe','% lỗi')}${th('last','Gần nhất')}${th('slow','Log chậm')}</tr>`+
+    rows.map(a=>`<tr data-p="${esc(a.p)}"><td data-s="${dst?esc(sq(dst)):''}">${esc(a.p)}</td>${td(a,'n','')}${td(a,'errors',esc('('+sq('BUSINESS_ERROR')+' OR '+sq('ERROR')+')'))}${td(a,'BUSINESS_ERROR',esc(sq('BUSINESS_ERROR')))}${td(a,'ERROR',esc(sq('ERROR')))}<td>${a.pe.toFixed(1)}%</td><td>${a.last?tf(a.last)+new Date(a.last).toTimeString().slice(5,8):''}</td>${td(a,'slow',esc(DG.slowq))}</tr>`).join('')+'</table>'+aph+sumh;
+  const columns=$('columns'),table=$('dash').querySelector('.dt');
+  const layout=()=>{
+    const full=sessionStorage.glColumns==='more';table.classList.toggle('expanded',full);
+    columns.textContent=full?'Thu gọn':'Chi tiết';columns.setAttribute('aria-pressed',String(full));
+  };
+  columns.onclick=()=>{sessionStorage.glColumns=table.classList.contains('expanded')?'':'more';layout()};layout();
+  if($('dsl'))$('dsl').onchange=()=>{const v=+$('dsl').value;dsc=!v;if(v)setSlowThreshold(v);else{rdash();$('dsn').select()}};
+  if($('dsn'))$('dsn').onchange=()=>{const v=Math.floor(+$('dsn').value);if(v>0&&v<1e7){setSlowThreshold(v)}}}
+function setSlowThreshold(value,save=true){
+  if(save)localStorage.glslow=value;
+  dsl=value;
+  if(!save)dsc=!SLW.includes(dsl);
+  rt();
+  if(cur){
+    metrics(cur);
+    const top=$('db').scrollTop;
+    rl();rd();
+    $('db').scrollTop=top;
+  }
+  if(DSH)dash();
+}
+addEventListener('storage',e=>{
+  if(e.key!=='glslow')return;
+  setSlowThreshold(+e.newValue||1000,false);
+});
+function setd(v){DSH=v;
+  (v?toolbar:document.body.classList.contains('showTrace')?$('extras'):toolbarSlot).append($('aiResults'),$('rb'));document.body.classList.toggle('dashboard',!!v);
+  $('navDash').classList.toggle('active',!!v);$('navSearch').classList.toggle('active',!v);sessionStorage.gldsh=v?1:'';$('g3').hidden=v;$('dash').hidden=!v;$('dbt').classList.toggle('on',!!v);if(v){document.querySelectorAll('[data-md]').forEach(b=>b.classList.remove('on'));dash()}}
 $('dbt').onclick=()=>setd(1);
 // mở log từ Dashboard xong thì có nút quay lại đúng Dashboard lúc nãy (từ khoá, status, application, sắp xếp)
 {let k;try{k=JSON.parse(sessionStorage.glrest||'null')}catch(e){}sessionStorage.removeItem('glrest');if(k){dst=k.dst;dso=k.dso;dap=k.dap;setTimeout(()=>setd(1))}
  // đang ở Dashboard mà tìm lại / đổi stream / đổi thời gian thì trang mới vẫn mở Dashboard, giữ status và sắp xếp
- else if(sessionStorage.gldsh){try{const o=JSON.parse(sessionStorage.gldst);dst=o.dst||'';dso=o.dso||[]}catch(e){}setTimeout(()=>setd(1))}
+ else if(D.dashboard){try{const o=JSON.parse(sessionStorage.gldst);dst=o.dst||'';dso=o.dso||[]}catch(e){}setTimeout(()=>setd(1))}
  let b;try{b=JSON.parse(sessionStorage.glback||'null')}catch(e){}if(b&&b.nm==af.name.value&&!k){const x=document.createElement('button');x.type='button';x.className='dsr';x.style.cssText='float:none;margin:0 0 0 14px';x.textContent='← Quay lại Dashboard';
-  x.onclick=()=>{sessionStorage.glrest=sessionStorage.glback;sessionStorage.removeItem('glback');post(b.q,'search')};$('dbt').after(x)}}
+  x.onclick=()=>{sessionStorage.glrest=sessionStorage.glback;sessionStorage.removeItem('glback');post(b.q,'search')};$('indexTitle').after(x)}}
 document.querySelectorAll('[data-md]').forEach(b=>b.addEventListener('click',()=>setd(0)));
 $('dash').onclick=e=>{const b=e.target.closest('[data-st]'),h=e.target.closest('th[data-o]'),c=e.target.closest('td[data-s]');
   const ap=e.target.closest('[data-ap]'),eq=e.target.closest('[data-eq]');if(eq){sessionStorage.glback=JSON.stringify({nm:af.name.value,q:D.q,dst,dso,dap});sessionStorage.gldsh='';post([dq(),eq.dataset.eq].filter(Boolean).join(' AND '),'search')}else if(ap){dap=dap==ap.dataset.ap?'':ap.dataset.ap;dst='';dash()}else if(b){dst=dst==b.dataset.st?'':b.dataset.st;dso=[];rdash()}else if(e.target.id=='dsr'){dso=[];rdash()}else if(h){const x=dso.find(x=>x[0]==h.dataset.o);dso=dso.filter(y=>y!=x).concat([[h.dataset.o,x?-x[1]:1]]);rdash()}
   else if(c){const p=c.parentNode.dataset.p;sessionStorage.glback=JSON.stringify({nm:af.name.value,q:D.q,dst,dso,dap});sessionStorage.gldsh='';post([dq(),c.dataset.s,p=='(Empty Value)'?'NOT _exists_:'+DF().api:DF().api+':"'+p.replace(/(["\\])/g,'\\$1')+'"',c.dataset.s?'':'_exists_:'+DF().st].filter(Boolean).join(' AND '),'search')}};
 // treo máy: dữ liệu đã cũ 30 phút thì tự lấy mới; cửa sổ / tab đang ẩn thì đợi tới lúc mở lại mới lấy
-function stale(){if(!document.hidden&&Date.now()-last>=18e5)reload()}setInterval(stale,6e4);addEventListener('visibilitychange',stale);addEventListener('focus',stale);
+function stale(){if(!document.hidden&&!document.body.classList.contains('inAI')&&Date.now()-last>=18e5)reload()}setInterval(stale,6e4);addEventListener('visibilitychange',stale);addEventListener('focus',stale);
 $('rb').onclick=reload;$('ar').value=sessionStorage.ar||0;$('ar').onchange=()=>{sessionStorage.ar=$('ar').value;auto()};auto();
 </script>"""
 
 
 def parse_api(msg):
     # log khuôn "== INFO API ==\nTrace ID: …\nStep: …\nURL: …" -> dict các trường; khuôn khác -> None
-    p = re.split(r'^(Trace ID|Step|URL|Description|Headers|Request Body|Duration|Status|Response): ', msg, flags=re.M)
+    p = re.split(r'^(Trace ID|Step|URL|Description|Headers|Request Body|Duration|Status|Exception|Message|Response): ', msg, flags=re.M)
     d = dict(zip(p[1::2], (re.sub(r'\n=+[^\n]*=+\s*$', '', v.strip()).strip() for v in p[2::2])))
-    return d if 'Trace ID' in d and 'URL' in d else None
+    return d if 'URL' in d and ('Trace ID' in d or 'INFO API' in msg) else None
 
 
-def pretty(v):
-    try: return json.dumps(json.loads(v), ensure_ascii=False, indent=2)
-    except ValueError: return v
+# trace_id của BUS là request ID. traceId của hệ thống tracing có thể khác.
+TRACE_KEY = re.compile(r'[A-Za-z0-9._:-]{1,128}')
 
 
-def search_page(name, sid, title, app, tm, q):
-    # trace id trần bị Graylog tách theo dấu '-' rồi OR từng mảnh -> khớp nhầm log khác; tự bọc ngoặc kép
-    gq = re.sub(r'(?<![\w"-])(%s)(?![\w"-])' % UUID, r'"\1"', q)
-    # truy vấn "chỉ log có trace" chạy sẵn song song với truy vấn chính (trước đây chạy nối tiếp, chậm thêm 1-2 giây); kết quả ít hơn 500 thì bỏ
-    with ThreadPoolExecutor(2) as ex:
-        more = ex.submit(gl, '_search', name, sid, app, rng(tm), '(%s) AND _exists_:trace_id' % (gq or '*'))
-        code, out = gl('_search', name, sid, app, rng(tm), gq)
-    try: data = json.loads(out) if not code else None
-    except ValueError: data = None
+def trace_key(v):
+    s = str(v or '').strip()
+    return s if TRACE_KEY.fullmatch(s) and s.lower() not in ('null', 'none', 'undefined', '-', '0') else ''
+
+
+def as_object(value):
+    if isinstance(value, str) and value.lstrip().startswith('{'):
+        try: value = json.loads(value)
+        except (ValueError, RecursionError): return {}
+    return value if isinstance(value, dict) else {}
+
+
+def header_id(value):
+    # Gateway dùng requestHeader: {"X-Requestid": ["…"]}, Spring dùng [x-requestid:"…"].
+    headers = as_object(value)
+    for name, field in headers.items():
+        if str(name).lower() in ('x-requestid','x-request-id'):
+            if isinstance(field, list):
+                return field[0] if len(field) == 1 else ''
+            return field
+    if not headers and isinstance(value, str):
+        match = re.search(r'''(?i)(?:^|[\s\[,{])["']?x-request-?id["']?\s*[:=]\s*\[?["']?([\w.:-]+)''', value)
+        if match: return match[1]
+    return ''
+
+
+def http_request_key(text):
+    # Log HTTP của Pricing có thể chứa ID khác trong JSON sau dòng trống.
+    # Chỉ đọc khối header, kể cả khi logger ghi ký tự xuống dòng dạng escape.
+    if not re.match(r'(?i)^\s*(?:Received\b|(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+\S+\s+HTTP/)', text):
+        return None
+    lines = text.replace('\r\n', '\n')
+    if '\n' not in lines:
+        lines = lines.replace(r'\r\n', '\n').replace(r'\n', '\n')
+    block, separator, _ = lines.partition('\n\n')
+    fields = re.findall(r'(?im)^x-request-?id[ \t]*:([^\n]*)', block)
+    if not separator and not fields and not re.search(r'(?m)^[-\w]+:', block):
+        return None
+    ids = {trace_key(value) for value in fields}
+    return ids.pop() if len(ids) == 1 else ''
+
+
+def trace_keys(m, api):
+    msg = str(m.get('message', ''))
+    obj = {} if api else as_object(msg)
+    headers = (m.get('api_headers') or (api or {}).get('Headers') or obj.get('requestHeader')
+               or obj.get('headers') or obj.get('Headers') or {})
+    keys = [m.get('x_request_id'), m.get('x_requestid'), obj.get('x-requestid'), obj.get('x-request-id'),
+            header_id(headers), m.get('trace_id'), (api or {}).get('Trace ID'), obj.get('trace_id'),
+            m.get('request_id'), m.get('requestId'), obj.get('requestId'), obj.get('request_id')]
+    tracing = [m.get('traceId'), obj.get('traceId')]
+    # SOM: payload có thể là JSON đã serialize. Chỉ lấy ID có nhãn trong thông điệp log,
+    # không quét UUID tùy ý trong body và không nối các ID mâu thuẫn với trường có cấu trúc.
+    if not api and not any(keys):
+        payload = as_object(obj.get('payload'))
+        text = str(payload.get('message') or obj.get('message') or ('' if obj else msg))
+        http_id = http_request_key(text)
+        if http_id is not None:
+            # traceId (tracing) có thể khác X-Requestid. Không nối nếu header mâu thuẫn.
+            keys.append(http_id)
+        elif not any(tracing):
+            values = re.findall(r'''(?i)\b(?:request_?id|trace_id)["']?\s*[:=]\s*["']?([a-z0-9_.:-]{1,128})(?![a-z0-9_.:-])''', text)
+            ids = {trace_key(s) for s in values + [payload.get('trace_id'), payload.get('requestId'), payload.get('request_id')]} - {''}
+            if len(ids) == 1: keys.extend(ids)
+    return list(dict.fromkeys(k for k in map(trace_key, keys + tracing) if k))
+
+
+def http_code(m):
+    return next((str(m[k]) for k in ('http_status','http_status_code','http_response_code') if re.fullmatch(r'[1-5]\d\d',str(m.get(k,'')))),'')
+
+
+def api_fields(m):
+    a = parse_api(str(m.get('message', ''))) or {}
+    if not a and (m.get('api_url') or m.get('url_path')) and ('api_status' in m or 'duration_ms' in m or http_code(m)):
+        a['URL'] = ('%s %s' % (m.get('api_method') or 'API', m.get('api_url') or m['url_path']))
+    if not a: return None
+    for field, key in [('api_status','Status'), ('call_seq','Step'), ('api_description','Description'),
+                       ('api_headers','Headers'), ('request_body','Request Body'), ('response_body','Response')]:
+        if m.get(field) is not None and (key not in a or key in ('Status','Step')):
+            a[key] = str(m[field])
+    if m.get('duration_ms') is not None: a['Duration'] = str(m['duration_ms']) + ' ms'
+    return a
+
+
+def trace_query(keys):
+    # Một số Graylog chỉ tìm trong message khi không chỉ rõ field.
+    return ' OR '.join('("%s" OR trace_id:"%s" OR traceId:"%s" OR x_request_id:"%s" OR x_requestid:"%s" OR request_id:"%s" OR requestId:"%s")'
+                       % ((k,) * 7) for k in keys)
+
+
+def page_data(result):
+    code, out = result
+    if code: return None
+    try: d = json.loads(out)
+    except ValueError: return None
+    if not isinstance(d, dict) or not isinstance(d.get('messages'), list): return None
+    if not all(isinstance(row,dict) and isinstance(row.get('message'),dict) for row in d['messages']): return None
+    return d
+
+
+def incomplete(data):
+    if data is None: return 'Không tải được log bổ sung'
+    rows = data['messages']
+    total = data.get('total_results')
+    if not isinstance(total, int) or total < len(rows): return 'Chưa xác nhận số log'
+    if total > len(rows): return 'Mới tải %d/%d bản ghi' % (len(rows), total)
+    if data.get('errors') or data.get('timed_out'): return 'Graylog trả về một phần dữ liệu'
+    return ''
+
+
+def message_ref(row):
+    m = row.get('message', {})
+    if not (row.get('index') and m.get('_id')): return ''
+    return '%s/%s' % (row['index'], m['_id'])
+
+
+def row_summary(row):
+    m = row['message']
+    api = api_fields(m) or {}   # log khuôn "== INFO API ==": hiện mô tả / URL của API, không phải dòng đầu của khuôn
+    return {'lk':message_ref(row), 'time':str(m.get('timestamp','')),
+            'sv':str(m.get('application') or m.get('service_name') or m.get('source') or ''),
+            'title':str(api.get('Description') or api.get('URL') or m.get('message') or '')[:280],
+            'status':str(m.get('api_status') or m.get('level',''))}
+
+
+def process_search(name, tm, key, stats=None):
+    """Đọc các trang trong cùng cửa sổ. Tách bản lặp do truy vấn nhiều ID khỏi bản trùng trên các index."""
+    if tm in SECS:
+        end = datetime.datetime.now(datetime.timezone.utc)
+        window = '~'.join(v.isoformat(timespec='milliseconds').replace('+00:00','Z')
+                          for v in (end - datetime.timedelta(seconds=SECS[tm]), end))
+    else:
+        window = rng(tm)
+    known, pending, accepted, docs = {key}, [key], {}, {}
+    conflicts = False
+
+    def finish(issue=''):
+        unmatched = [row_summary(row) for ref,row in docs.items() if ref not in accepted]
+        if stats is not None:
+            stats.update(read=len(docs), linked=len(accepted), unmatched=unmatched)
+        if conflicts and not issue: issue = 'Có ID khác cùng traceId, đã tách riêng'
+        if unmatched and not issue: issue = 'Có bản ghi chưa ghép được'
+        return list(accepted.values()), issue
+
+    # Một trang tối đa 500 bản ghi. Mỗi ID chỉ được truy vấn một lần.
+    budget = 8
+    while pending:
+        batch, pending = pending[:2], pending[2:]
+        query = trace_query(batch)
+        offset, total, page_ids = 0, None, set()
+        while True:
+            if not budget: return finish('Đã chạm giới hạn 8 trang, hãy thu hẹp thời gian')
+            budget -= 1
+            d = page_data(gl('_search', name, '', '', window, query, str(offset)))
+            if d is None: return finish('Không tải được trang log tiếp theo' if docs else 'Không truy vấn được Graylog')
+            rows = d['messages']
+            for row in rows:
+                m = row['message']
+                ref = message_ref(row)
+                if ref:
+                    if ref in page_ids: return finish('Trang log bị lặp, hãy thu hẹp thời gian')
+                    page_ids.add(ref)
+                else:
+                    ref = ('row', len(docs))
+                docs[ref] = row
+                if ref in accepted: continue
+                keys = trace_keys(m, api_fields(m))
+                if not known.intersection(keys): continue
+                # Không lan sang một request BUS khác chỉ vì trùng traceId của hệ thống tracing.
+                if (m.get('traceId') in known and m.get('traceId') != key
+                        and len(keys) > 1
+                        and keys[0] not in known
+                        and not known.intersection(k for k in keys if k != m.get('traceId'))):
+                    conflicts = True
+                    continue
+                accepted[ref] = row
+                for k in keys:
+                    if k in known: continue
+                    if len(known) >= 24: return finish('Quá nhiều ID liên kết, cần kiểm tra riêng')
+                    known.add(k)
+                    pending.append(k)
+            if d.get('errors') or d.get('timed_out'): return finish('Graylog trả về một phần dữ liệu')
+            if total is None: total = d.get('total_results')
+            offset += len(rows)
+            if not isinstance(total, int) or total != d.get('total_results') or offset > total:
+                return finish('Số log thay đổi khi tải, hãy thử lại')
+            if offset == total: break
+            if not rows: return finish('Mới tải %d/%d bản ghi' % (offset, total))
+    return finish()
+
+
+def elapsed_ms(api):
+    match = re.fullmatch(r'(\d{1,12}(?:\.\d+)?)\s*ms', (api or {}).get('Duration', ''), re.I)
+    return float(match[1]) if match else None
+
+
+def summarize(gid, logs, issue):
+    logs.sort(key=lambda x: x['k'])
+    apis = [x for x in logs if x['api']]
+    # Không so Step giữa các service. Controller POS dùng /api/pos/,
+    # log có parent hoặc là lời gọi client không phải API đầu vào.
+    entries = [x for x in apis if x['entry']]
+    if not entries:
+        entries = [x for x in apis if re.match(r'^\S+ (?:https?://[^/]+)?(?:/erp-pos-bus-service)?/api/pos(?:/|[?]|$)', x['api']['URL'], re.I) and not x['child']]
+    if not entries:
+        entries = [x for x in apis if re.match(r'^\S+ /api/', x['api']['URL']) and not x['child']]
+        # Với nhiều service, một đường dẫn /api/ bất kỳ cũng có thể là service con.
+        if len(entries) == 1 and len({x['sv'] for x in apis}) > 1:
+            entries = []
+    root = entries[0] if len(entries) == 1 else None
+    t = {'id':gid, 'logs':logs, 't':logs[0]['t'][:8], 'd':logs[0]['d'], 'st':'', 'kind':'unk',
+         'full':not issue, 'issue':issue, 'name':logs[0]['sv'] or 'Trace', 'path':logs[-1]['ti'][:120], 'dur':''}
+    if not apis: return t
+    if not root:
+        t['name'] = 'Nhiều API đầu vào' if entries else 'Thiếu log API đầu vào'
+        t['path'] = ('Có %d API có thể là đầu vào' % len(entries) if entries else 'Chưa rõ kết quả và tổng thời gian')
+        # Khoảng quan sát giữa các bước, không cộng thời lượng các lời gọi song song.
+        timed = [x for x in apis if x['k']]
+        if len(timed) > 1 and any(x['ms'] is not None for x in timed):
+            start = min(x['k'] * 1000 - (x['ms'] or 0) for x in timed)
+            t['dur'] = 'Khoảng quan sát ≈ %d ms' % round(timed[-1]['k'] * 1000 - start)
+        return t
+    root['root'] = True
+    a = root['api']
+    t.update(name=root['ti'], path=re.sub(r'^(\S+ )\w+://[^/]+', r'\1', a['URL']).split('?')[0], dur=a.get('Duration',''), st=a.get('Status',''))
+    if not issue:
+        http = root.get('http','')
+        if t['st'] in ('ERROR','BUSINESS_ERROR') or http >= '400': t['kind'] = 'bad'
+        elif t['st'] == 'SUCCESS' or (not t['st'] and http.startswith('2')): t['kind'] = 'ok'
+    return t
+
+
+
+def search_page(name, sid, title, app, tm, q, process='', dashboard=False):
+    stats = {}
+    if process:
+        sid = title = app = ''
+        rows, process_issue = process_search(name, tm, process, stats)
+        data = {'messages':rows} if rows or stats['read'] or not process_issue else None
+    else:
+        gq = re.sub(r'(?<![\w"-])(%s)(?![\w"-])' % UUID, r'"\1"', q)
+        if re.fullmatch(UUID, q, re.I) or re.fullmatch(r'[a-fA-F0-9]{32}', q):
+            gq = trace_query([q])
+        with ThreadPoolExecutor(2) as ex:
+            more = ex.submit(gl, '_search', name, sid, app, rng(tm), '(%s) AND _exists_:trace_id' % (gq or '*'))
+            data = page_data(gl('_search', name, sid, app, rng(tm), gq))
     err = ''   # tìm lỗi: vẫn là màn hình Log Explorer (rỗng) kèm thẻ báo lỗi ở trên, để sửa câu tìm ngay tại chỗ
     if data is None:
         data = {}
-        if get_streams(name) is None:   # phân biệt lỗi kết nối với lỗi cú pháp: thử một lệnh khác tới cùng server
+        if process:
+            err = '<p class=flash id=serr>Không tải được toàn luồng. Kiểm tra kết nối rồi thử lại.</p>'
+        elif get_streams(name) is None:   # phân biệt lỗi kết nối với lỗi cú pháp: thử một lệnh khác tới cùng server
             err = '<p class=flash id=serr>🔌 Không kết nối được tới Graylog của %s (mạng/VPN, hoặc sai mật khẩu). Từ khoá chưa được kiểm tra.</p>' % E(name)
         tips = [t for t, hit in [('thiếu dấu " đóng', q.count('"') % 2), ('ngoặc ( ) chưa đóng đủ', q.count('(') != q.count(')')),
                                  ('ngoặc [ ] chưa đóng đủ', q.count('[') != q.count(']')), ('sau dấu : chưa có giá trị', re.search(r':\s*[(\[]?\s*($|\)|AND\b|OR\b)', q))] if hit]
@@ -724,138 +1702,204 @@ def search_page(name, sid, title, app, tm, q):
                        'Cách sửa: tìm nguyên văn thì bọc trong ngoặc kép: <code>"%s"</code> · tìm theo field: <code>field:giá_trị</code> · ghép điều kiện bằng AND / OR viết hoa.</p>' % (
                            E(q), ' — ' + ', '.join(tips) if tips else ' (sai cú pháp, hoặc truy vấn nặng quá 30 giây)', E(q.replace('"', '\\"'))))
     scope_in = ''.join('<input type=hidden name=%s value="%s">' % (k, E(v)) for k, v in [('name', name), ('sid', sid), ('app', app), ('tm', tm)])
-    seen, groups = set(), {}   # gộp bản trùng (Graylog lưu mỗi log 2 lần), gom theo trace id; dict giữ thứ tự mới nhất trước
+    notes, issues, resolved = [], {}, set()
     msgs = list(data.get('messages', []))
-    if data.get('total_results', 0) > len(msgs):   # bị cắt ở 500 bản ghi mới nhất: log lẻ của một service ồn đẩy hết trace của service khác ra ngoài -> lấy thêm 500 bản ghi có trace
-        c, o = more.result()   # ponytail: vẫn chỉ 500 bản ghi có trace mới nhất; cần xa hơn thì thu hẹp thời gian hoặc thêm phân trang
-        try: msgs += json.loads(o).get('messages', []) if not c else []
-        except ValueError: pass
-    at = {}   # trace id -> thời điểm các log đã khớp; dict giữ thứ tự mới nhất trước
-    for m in msgs:
-        a = parse_api(str(m.get('message', {}).get('message', '')))
-        if a and re.fullmatch(r'[\w-]+', a['Trace ID']): at.setdefault(a['Trace ID'], []).append(str(m['message'].get('timestamp', '')))
-    ids = list(at)
-    def near(b):   # lấy đủ trace chỉ tìm trong ±30 phút quanh các log đã khớp của lô, không ra ngoài khoảng đang chọn (7 ngày: 6 giây -> 2 giây)
-        # ponytail: bước của trace cách mọi log đã khớp hơn 30 phút thì không được lấy thêm; cần thì nới số phút ở đây
-        try:
-            d = sorted(datetime.datetime.fromisoformat(x.replace('Z', '+00:00')) for t in b for x in at[t])
-            w, now, h = span(tm), datetime.datetime.now(datetime.timezone.utc), datetime.timedelta(minutes=30)
-            lo, hi = (x.astimezone(datetime.timezone.utc) for x in w) if w else (now - datetime.timedelta(seconds=SECS[tm]), now)
-            return '~'.join(x.strftime('%Y-%m-%dT%H:%M:%S.000Z') for x in (max(d[0] - h, lo), min(d[-1] + h, hi)))
-        except (ValueError, KeyError, IndexError, TypeError): return rng(tm)
-    full = set(ids[:75]) if q and q not in ids else set()   # ponytail: 75 trace = 3 truy vấn; quá số đó thì trace chỉ hiện bước khớp
-    # Graylog từ chối truy vấn quá ~16 trace id -> lô 12, chạy song song
-    for c, o in ThreadPoolExecutor(8).map(lambda i: gl('_search', name, sid, app, near(ids[i:i + 12]), ' OR '.join('"%s"' % t for t in ids[i:i + 12])), range(0, len(full), 12)):
-        try: msgs += json.loads(o).get('messages', []) if not c else []
-        except ValueError: pass
-    idset = set(ids)
-    for M in msgs:
+    if process:
+        issues[process] = process_issue
+        resolved.add(process)
+        if not msgs and not err:
+            notes.append(process_issue or 'Không tìm thấy log đúng ID trong khoảng đã chọn.')
+    elif isinstance(data.get('total_results'), int) and data['total_results'] > len(msgs):
+        extra = page_data(more.result())
+        notes.append('Đang xem %d/%d bản ghi mới nhất%s.' % (
+            len(msgs), data['total_results'], ' và mẫu có trace ID' if extra else ', không lấy được mẫu có trace ID'))
+        if extra: msgs.extend(extra['messages'])
+
+    normalized = {}
+    def keys_of(row):
+        key = id(row)
+        if key not in normalized:
+            m = row.get('message', {})
+            api = api_fields(m)
+            normalized[key] = (row, api, trace_keys(m, api))
+        return normalized[key][2]
+
+    initial = len(msgs)
+    ids = list(dict.fromkeys(keys[0] for row in msgs for keys in [keys_of(row)] if keys))
+    if q and not process:
+        # Giữ đúng bộ lọc ở Explorer. Chỉ mở rộng sang stream khác khi chọn Xem toàn luồng.
+        batches = [ids[i:min(i+12,75)] for i in range(0, min(75,len(ids)), 12)]
+        def expand(batch):
+            return page_data(gl('_search', name, sid, app, rng(tm), ' OR '.join('"%s"' % k for k in batch)))
+        with ThreadPoolExecutor(6) as pool:
+            for batch, part in zip(batches, pool.map(expand, batches)):
+                issue = incomplete(part)
+                attached = set()
+                if part:
+                    for row in part['messages']:
+                        hit = set(keys_of(row)).intersection(batch)
+                        if hit:
+                            msgs.append(row)
+                            attached.update(hit)
+                for k in batch:
+                    issues[k] = issue or ('' if k in attached else 'Không xác nhận được log bổ sung')
+                    resolved.add(k)
+        if len(ids)>75: notes.append('Các trace sau 75 kết quả đầu chỉ có log khớp.')
+    # Nối traceId với request ID khi có bằng chứng trên cùng log. ID dùng chung
+    # bởi nhiều request không được tự động gộp trong danh sách tìm kiếm.
+    links = {}
+    if not process:
+        for row in msgs:
+            keys = keys_of(row)
+            for alias in keys[1:]:
+                links.setdefault(alias, set()).add(keys[0])
+    def canonical(keys):
+        if process: return process
+        gid = keys[0] if keys else ''
+        visited = set()
+        while gid not in visited and len(links.get(gid, ())) == 1:
+            visited.add(gid)
+            gid = next(iter(links[gid]))
+        return gid
+
+    seen, groups = set(), {}
+    for pos, M in enumerate(msgs):
         m = M.get('message', {})
         msg = str(m.get('message', ''))
-        if (m.get('timestamp'), msg) in seen: continue
-        seen.add((m.get('timestamp'), msg))
-        try: ts = datetime.datetime.fromisoformat(m.get('timestamp', '').replace('Z', '+00:00')).astimezone()
-        except ValueError: ts = None
-        api, lvn = parse_api(msg), str(m.get('level', ''))
-        if api: lv = 'i' if api.get('Status', 'SUCCESS') == 'SUCCESS' else 'e'
-        else: lv = ('e' if lvn <= '3' else 'w' if lvn == '4' else 'i') if lvn.isdigit() else 'e' if re.search(r'error|exception|fail', msg, re.I) else 'i'   # có field level thì tin level; chỉ đoán theo chữ khi log không có level (log INFO chứa "error_code":null không phải lỗi)
-        # log lẻ (không theo khuôn API) vẫn có field trace_id -> gom chung vào trace của nó
-        # service log dạng JSON (vd order-service) không có field trace_id, id nằm trong message
-        gid = (api['Trace ID'] if api else m.get('trace_id') or ''.join(re.findall(r'trace_id[\\":\s]{1,12}(%s)' % UUID, msg)[:1])) or ''
-        # service phía sau (vd order-service) tự sinh trace id riêng, id của trace gốc nằm ở header x-requestid -> gom về trace gốc
-        x = re.search(r'x-request-?id\W{1,6}(%s)' % UUID, msg, re.I)
-        if x: gid = x.group(1)
-        elif not gid: gid = next((u for u in re.findall(UUID, msg) if u in idset), '')   # log không có id riêng nhưng nhắc tới một trace đã biết
+        keys = keys_of(M)
+        api = normalized[id(M)][1]
+        gid = canonical(keys)
+        service = str(m.get('application') or m.get('service_name') or m.get('source') or '')
+        # Gộp bản sao cùng nội dung trên hai index, giữ các log khác service/step/span.
+        ident = (gid, service, msg, tuple(str(m.get(key,'')) for key in (
+            'source','timestamp','spanId','span_id','parentSpanId','parent_span_id','span_kind','is_root','call_seq','api_url','api_status','duration_ms',
+            'level','trace_id','traceId','request_id','requestId','threadName','loggerName','exceptionMessage','api_exception_message')))
+        if ident in seen: continue
+        seen.add(ident)
+        try: ts = datetime.datetime.fromisoformat(str(m.get('timestamp','')).replace('Z','+00:00')).astimezone()
+        except (ValueError, OverflowError): ts = None
+        lvn = str(m.get('level',''))
+        http = http_code(m)
         if api:
-            method, _, url = api['URL'].partition(' ')
-            ti = api.get('Description') or method + ' ' + (urllib.parse.urlsplit(url).path or url)
-            api = dict((k, pretty(v) if k in ('Request Body', 'Response') else v) for k, v in api.items() if k != 'Trace ID')
-        else: ti = msg.split('\n')[0][:200]
+            lv = 'e' if http >= '400' or api.get('Status','SUCCESS') != 'SUCCESS' else 'i'
+            ti = api.get('Description') or re.sub(r'^(\S+ )\w+://[^/]+', r'\1', api['URL']).split('?')[0]
+        else:
+            lv = ('e' if int(lvn)<=3 else 'w' if int(lvn)==4 else 'i') if re.fullmatch(r'[0-9]{1,3}',lvn) else 'e' if re.search(r'error|exception|fail', msg, re.I) else 'i'
+            ti = msg.split('\n')[0][:200]
+        parent = trace_key(m.get('parentSpanId') or m.get('parent_span_id'))
+        role = str(m.get('span_kind') or '').upper()
         groups.setdefault(gid, []).append({
             'k': ts.timestamp() if ts else 0, 't': ts.strftime('%H:%M:%S.%f')[:-3] if ts else '', 'd': ts.strftime('%d/%m') if ts else '', 'lv': lv,
-            'sv': str(m.get('application') or m.get('source') or ''), 'ti': ti, 'api': api, 'm': '' if api else pretty(msg) if msg[:1] == '{' else msg,
-            'ex': '\n'.join(str(m[k]) for k in ('exceptionClass', 'exceptionMessage') if m.get(k)),
-            'hit': bool(gid in full and q.lower() in msg.lower()),
-            'lk': '%s/%s' % (M['index'], m['_id']) if M.get('index') and m.get('_id') else ''})   # phần đuôi link .../messages/<index>/<id> của Graylog
+            'sv':service, 'ti':ti,
+            'http':http, 'api':api, 'm':'' if api else msg, 'ms':elapsed_ms(api),
+            'entry':str(m.get('is_root','')).lower() in ('1','true'), 'child':bool(parent or role=='CLIENT'), 'role':role,
+            'span':trace_key(m.get('spanId') or m.get('span_id')), 'parent':parent, 'keys':keys,
+            'ex':'\n'.join(str(m[k]) for k in ('exceptionClass','exceptionMessage','api_exception','api_exception_message') if m.get(k)) or (api or {}).get('Message','') or (api or {}).get('Exception',''),
+            'hit': bool(q and not process and pos < initial),
+            'lk':message_ref(M), 'source':str(m.get('source') or ''),
+            'cluster':str(m.get('cluster') or ''), 'thread':str(m.get('threadName') or m.get('thread_name') or ''), 'trace':str(m.get('traceId') or ''),
+            'logger':str(m.get('loggerName') or ''), 'method':str(m.get('sourceMethodName') or ''),
+            'className':str(m.get('sourceClassName') or ''), 'store':str(m.get('store_id') or ''),
+            'user':str(m.get('username') or '')})
     T, L = [], []
     for gid, logs in groups.items():
-        logs.sort(key=lambda x: x['k'])
-        apis = [x for x in logs if x['api']]
-        if not gid: L += logs; continue
-        if not apis:   # trace chỉ có log lẻ (service không ghi theo khuôn API, vd order-service) -> vẫn là một trace
-            T.append({'id': gid, 't': logs[0]['t'][:8], 'd': logs[0]['d'], 'name': logs[0]['sv'] or 'Trace', 'path': logs[-1]['ti'][:120], 'dur': '',
-                      'kind': 'bad' if any(x['lv'] == 'e' for x in logs) else 'unk', 'full': not q or q == gid or gid in full, 'logs': logs}); continue
-        last = max(apis, key=lambda x: (int(x['api']['Step']) if x['api'].get('Step', '').isdigit() else 0, x['k']))   # bước số lớn nhất = API đầu vào -> kết quả cuối của trace
-        method, _, url = last['api']['URL'].partition(' ')
-        T.append({'id': gid, 't': logs[0]['t'][:8], 'd': logs[0]['d'], 'name': last['api'].get('Description') or urllib.parse.urlsplit(url).path or url,
-                  'path': method + ' ' + (urllib.parse.urlsplit(url).path or url), 'dur': last['api'].get('Duration', ''),
-                  'kind': 'bad' if last['lv'] == 'e' else 'ok' if last['api'].get('Status') else 'unk', 'st': last['api'].get('Status', ''), 'full': not q or q == gid or gid in full, 'logs': logs})
-    L.sort(key=lambda x: x['k'])
-    total, notes = data.get('total_results', 0), []
-    if total > len(data.get('messages', [])): notes.append('Đã tải %s / %s bản ghi mới nhất (đã gộp bản trùng) trong khoảng thời gian đã chọn, kèm 500 bản ghi có trace ID mới nhất. Muốn xem xa hơn: thu hẹp thời gian hoặc thêm từ khoá.' % tuple('{:,}'.format(n).replace(',', '.') for n in (len(data['messages']), total)))
-    if len(ids) > len(full) and full: notes.append('%d trace cuối chỉ có các bước khớp từ khoá.' % (len(ids) - len(full)))
+        if not gid:
+            L = sorted(logs, key=lambda x:x['k'])
+            continue
+        issue = issues.get(gid, '')
+        if not process:
+            if q and gid not in resolved: issue = 'Chỉ có log khớp'
+            elif not q: issue = incomplete(data)
+            if not issue and (app or sid): issue = 'Đang lọc service'
+        T.append(summarize(gid, logs, issue))
+    if process:
+        stats.update(duplicates=stats['linked']-len(seen), visible=len(seen), issue=process_issue)
     dq = E(q or 'Tóm tắt các log trong phạm vi này: đang xử lý nghiệp vụ gì, có lỗi hay điểm bất thường nào đáng chú ý không?')
-    return CSS + RCSS + """<title>Graylog — %(n)s</title><div class=hd><div class=top><a class=btn href="%(b)s/ask?name=%(nq)s" onclick="if(history.length>1){history.back();return false}" title="Quay lại form tìm">%(ib)s</a><a class=btn id=fw hidden href="javascript:history.forward()">Tới →</a><script>{const S=sessionStorage,fn=()=>+S.fwd||0;addEventListener(`pageshow`,()=>{fw.hidden=!(fn()>0||(window.navigation&&navigation.canGoForward))});addEventListener(`click`,e=>{const a=e.target.closest(`a`);if(!a)return;S.fwd=a.id==`fw`?fn()-1:a.getAttribute(`onclick`)?fn()+1:0},true);addEventListener(`submit`,e=>{if(!e.defaultPrevented)S.fwd=0});}</script>
+    return CSS + RCSS + navigation(name,'results') + """<title>Graylog — %(n)s</title><div class=hd><div class=top><a class=btn href="%(b)s/ask?name=%(nq)s" onclick="if(history.length>1){history.back();return false}" title="Quay lại form tìm">%(ib)s</a><a class=btn id=fw hidden href="javascript:history.forward()">Tới →</a><script>{const S=sessionStorage,fn=()=>+S.fwd||0;addEventListener(`pageshow`,()=>{fw.hidden=!(fn()>0||(window.navigation&&navigation.canGoForward))});addEventListener(`click`,e=>{const a=e.target.closest(`a`);if(!a)return;S.fwd=a.id==`fw`?fn()-1:a.getAttribute(`onclick`)?fn()+1:0},true);addEventListener(`submit`,e=>{if(!e.defaultPrevented)S.fwd=0});}</script>
 <span class=ttl>Log Explorer</span><i class=vr></i>
 <label class="sx c0" title="Đổi đối tác (tìm trên tất cả stream của đối tác đó)">%(iu)s<select id=sp>%(po)s</select></label>
 <button type=button class="sx c1" title="%(stt)s — bấm để đổi stream">%(ily)s<span class=two><small>%(stn)s</small><b>%(stl)s</b></span></button>
 <label class="sx c2" title="Đổi khoảng thời gian">%(ical)s<span class=two><b id=tml></b><small id=tmr></small></span><select id=stm>%(to)s</select></label><span id=fv></span><script>/* ngôi sao: lưu / gỡ phạm vi (stream, app, thời gian) + câu tìm đang xem vào Ưa thích; nút bên cạnh mở danh sách để vào nhanh */{const fq=o=>fetch(`%(b)s/fav`,{method:`POST`,body:new URLSearchParams([...new FormData(sqf).entries()].filter(e=>e[0]!=`q`&&e[0]!=`act`).concat([[`q`,sqf.q.defaultValue],[`op`,o]]))}).then(r=>r.text()).then(h=>{fv.innerHTML=fv.querySelector(`details[open]`)?h.replace(`<details`,`<details open`):h}).catch(()=>{});addEventListener(`pageshow`,()=>fq(``));fv.onclick=e=>{if(e.target.closest(`#fvb`))fq(`t`)};addEventListener(`click`,e=>{const d=fv.querySelector(`details[open]`);if(d&&!d.contains(e.target))d.open=false})}</script><span id=lc></span><script>/* nút mở lại hội thoại AI gần nhất của đối tác; hỏi lại mỗi lần trang hiện ra vì bấm Quay lại từ trang chat là trang cũ lấy từ bộ nhớ đệm */addEventListener(`pageshow`,async()=>{try{lc.innerHTML=await(await fetch(`%(b)s/lastchat`,{method:`POST`,body:new URLSearchParams({name:document.querySelector(`#sqf [name=name]`).value})})).text()}catch(_){}})</script></div>
 <div class=pop id=spop hidden><input id=sf placeholder="Lọc stream…" autocomplete=off><div id=sl></div><div class=pr2><button type=button class=sm id=sno>Bỏ chọn hết</button><span style="flex:1"></span><button type=button class="p sm" id=sok>Áp dụng</button></div><small style="opacity:.6">Không chọn stream nào = tìm trên tất cả stream.</small></div>
 <div class=pop id=tpop hidden><label>Từ<input type=datetime-local id=tf></label><label>Đến<input type=datetime-local id=tt></label><div class=pr2><button type=button class="p sm" id=tok>Áp dụng</button></div></div>
-<div class=hr2><form method=post action="%(b)s/ask" class=sq id=sqf>%(scope)s<input type=hidden name=act value=search><button class=sb title="Tìm">%(is)s</button><input name=q value="%(q)s" placeholder="Mã đơn, mã giao dịch, mã sản phẩm, nội dung hoặc trace ID… (để trống = mọi log)" autocomplete=off><kbd>↵</kbd></form>
+<div class=hr2><strong id=dashHeading>Tổng quan API</strong><form method=post action="%(b)s/ask" class=sq id=sqf>%(scope)s<input type=hidden name=act value=search><button class=sb title="Tìm">%(is)s</button><input name=q value="%(q)s" placeholder="Tìm theo nội dung hoặc ID…" autocomplete=off><kbd>↵</kbd></form>
 <button class="p b" form=sqf>Tìm log</button>
-<form method=post action="%(b)s/ask">%(scope)s<input type=hidden name=q value="%(dq)s"><button class=b name=act value=ai title="Nhờ AI phân tích kết quả này">%(ia)s Phân tích với AI</button></form></div>
-<div class=hr3><div class="tabs mdt"><button type=button data-md=t>Theo trace</button><button type=button data-md=a>Tất cả log</button><button type=button id=dbt>Dashboard</button></div><i class=vr></i><span id=cnt>%(nt)d trace · %(nl)d log đã tải</span><select id=tapp hidden style="flex:none;width:auto;max-width:260px" title="Chỉ xem log của một application trong số log đã tải"></select><span style="flex:1"></span>
-<span class=up>%(icl)s<span id=upd></span></span><button type=button class="b sm" id=rb title="Lấy log mới nhất với cùng phạm vi và từ khoá, giữ nguyên trace/log đang xem">%(irf)s Làm mới</button><select id=ar title="Tự làm mới sau mỗi khoảng thời gian"><option value=0>Tự động: Tắt<option value=5>Tự động: 5 giây<option value=10>Tự động: 10 giây<option value=15>Tự động: 15 giây<option value=30>Tự động: 30 giây</select></div></div>
-<form method=post action="%(b)s/ask" id=af hidden>%(scope)s<input type=hidden name=q><input type=hidden name=act></form>
+<form id=aiResults method=post action="%(b)s/ask">%(scope)s<input type=hidden name=q value="%(dq)s"><button class=b name=act value=ai title="Mở tab AI để phân tích kết quả này">%(ia)s Phân tích với AI</button></form></div>
+<div class=returnLine><strong id=detailLabel></strong><span id=detailStatus role=status></span></div><div class=hr3><button id=indexBack hidden>← Kết quả</button><strong id=indexTitle></strong><span id=resultTotal></span><div class="tabs mdt"><button type=button data-md=t>Theo request</button><button type=button data-md=a>Tất cả log</button><button type=button id=dbt>Dashboard</button></div><i class=vr></i><span id=cnt>%(nt)d trace · %(nl)d log đã tải</span><select id=tapp hidden style="flex:none;width:auto;max-width:260px" title="Chỉ xem log của một application trong số log đã tải"></select><span style="flex:1"></span>
+<span class=up>%(icl)s<span id=updatedAt></span></span><button type=button class="b sm" id=rb title="Lấy log mới nhất với cùng phạm vi và từ khoá, giữ nguyên trace/log đang xem">%(irf)s Làm mới</button><select id=ar title="Tự làm mới sau mỗi khoảng thời gian"><option value=0>Tự động: Tắt<option value=5>Tự động: 5 giây<option value=10>Tự động: 10 giây<option value=15>Tự động: 15 giây<option value=30>Tự động: 30 giây</select></div></div>
+<div id=proof hidden></div><form method=post action="%(b)s/ask" id=af hidden>%(scope)s<input type=hidden name=q><input type=hidden name=act></form>
 %(err)s<div class=g3 id=g3>
-<section class="pane lp"><div class=ph><div class=pr><h3>Trace</h3><span class=pill id=tc></span><span style="flex:1"></span><button type=button class=sm id=ts></button></div>
-<div class=fi>%(is)s<input id=tq placeholder="Lọc trace…" autocomplete=off></div><div class=tabs id=tfc></div></div>
+<section class=pane id=index>
+<div class=indexControls><span id=resultTabs></span>
+<select id=statusFilter aria-label="Trạng thái"><option value=all>Trạng thái</option><option value=ok>API thành công</option><option value=bad>API lỗi</option><option value=missing>Thiếu đầu vào</option><option value=e>Có log lỗi</option><option value=w>Cảnh báo</option></select><div class=fi>%(is)s<input id=tq placeholder="API, Trace ID, giờ, #bước…" aria-label="Lọc request"></div>
+<select id=durationFilter aria-label="Thời lượng API chính">
+<option value="">Thời lượng</option><option value=slow>Chậm nhất</option><option value=1000>≥ 1 giây</option><option value=3000>≥ 3 giây</option><option value=missing>Thiếu thời lượng</option></select>
+</div>
+<div class="tableHead traceRow"><button type=button id=sortTime>Thời gian ↓</button><span>API / Trace ID</span><span>Trạng thái API</span><span>Thời lượng</span><span>Dịch vụ</span><span>Log lỗi</span><span></span></div>
 <div class=sc id=tl></div>
 <button type=button class=lose id=lose>%(il)s<span>Log không có trace ID</span><b class=pill id=ln></b>›</button>
-<div class=pf id=tpf><button type=button class=sm id=tpp>‹</button><span id=tpn></span><button type=button class=sm id=tpx>›</button></div></section>
-<div class=vsp id=vsp title="Kéo để đổi độ rộng"><button type=button id=vtg></button></div><div class=rc id=rc>
-<section class="pane mp"><div class=ph id=mh><div class=pr><h2 id=mn></h2><span class=pr id=mk></span><span style="flex:1"></span><button type=button class="p b sm" id=ma title="Nhờ AI phân tích trace này">%(ia)s Phân tích</button><button type=button class="sm b" id=mr title="Copy bản tóm tắt trace này để dán vào ticket / chat">%(ic)s Copy báo cáo</button><button type=button class="sm b" id=fs title="Phóng to / thu nhỏ vùng log">%(ifs)s</button></div><div class="sub pr" id=mp></div><div id=msum hidden title="Bấm để mở log lỗi đầu tiên"></div></div>
-<div class="pr tb"><b>Log trong trace</b><div class=fi>%(is)s<input id=lq placeholder="Tìm trong trace này…" autocomplete=off></div><div class=fc id=lfc></div><button type=button class="sm b" id=ls></button></div>
-<div class="lr lh"><span>Thời gian</span><span>Mức log</span><span>Nội dung</span><span class=ap><u class=rz id=rz title="Kéo để đổi độ rộng cột"></u>Application</span><span class=du>Thời lượng</span></div>
-<div class=sc id=ll></div><div class=pf id=mf><span id=mfn></span><button type=button class="sm b" id=more>Tải cả trace</button><div id=pgr></div></div></section>
-<div class=spl id=spl hidden title="Kéo để đổi chiều cao"></div>
-<section class=pane id=dp hidden><div class="pr dh"><h3>CHI TIẾT LOG</h3><span style="flex:1"></span><button type=button class=sm id=dpv title="Log trước (↑)">‹</button><span id=dpn></span><button type=button class=sm id=dnx title="Log sau (↓)">›</button><button type=button class=sm id=dx title="Đóng (Esc)">%(ix)s</button></div>
-<div class=bdy id=db></div></section>
+<div class=pf id=tpf><button type=button class=sm id=tpp>‹</button><span id=tpn></span><button type=button class=sm id=tpx>›</button></div><div class=bottomLine><span id=tc></span><span id=zone></span></div></section>
+<div class=rc id=rc>
+<section class="pane mp"><div class=ph id=mh><div class=pr><h2 id=mn></h2><span class=pr id=mk></span><span style="flex:1"></span><button type=button class="p b sm" id=flow title="Tìm đúng ID trên mọi stream của cùng đối tác trong thời gian đã chọn">Xem toàn luồng</button><button type=button class="b sm" id=ma title="Mở Hội thoại AI để phân tích trace này">%(ia)s Phân tích trace</button><button type=button class="sm b" id=mr aria-label="Copy báo cáo" title="Copy bản tóm tắt trace này để dán vào ticket / chat">%(ic)s Copy báo cáo</button><button type=button class="sm b" id=fs aria-label="Đổi độ rộng chi tiết" title="Phóng to / thu nhỏ chi tiết">%(ifs)s</button></div><div class="sub pr" id=mp></div><div id=warningLine hidden><span id=reason></span></div><button id=scopeWarning hidden></button><div id=metrics></div><div id=msum hidden></div></div>
+<div class="pr tb"><button id=clearService hidden></button><button id=clearLevel hidden></button><button id=resetLogs hidden>Bỏ lọc</button><span id=logTotal></span><div id=views class=tabs><button type=button id=treeTab>Cây API</button><button type=button id=timeTab>Timeline</button><button type=button id=listTab>Danh sách</button></div>
+<div class=fi>%(is)s<input id=lq placeholder="Tìm trong trace này…" autocomplete=off title="Lọc nội dung, service, thread, logger hoặc ID trong log đã tải"></div><div class=fc id=lfc></div></div>
+<div id=treeMeta hidden><span id=treeInfo></span><button type=button id=otherLogs></button></div>
+<button type=button id=localScope hidden></button><div id=timeaxis hidden><span>Service / API <span id=slowKey></span></span><span id=scale class=ruler></span><span>Thời lượng</span></div>
+<div id=axisnote hidden>Mốc bắt đầu ước tính từ giờ ghi log · Dấu gạch ngang là chưa có thời lượng</div>
+<div class="lr lh"><button id=rowSort>Thời gian</button><span class=step>Bước</span><span>Mức log</span><span>Nội dung</span><span class=ap><u class=rz id=rz title="Kéo để đổi độ rộng cột"></u>Dịch vụ</span><span class=du>Thời lượng</span><span class=traceRef>Trace ID</span></div>
+<div class=sc id=ll tabindex=0 aria-label="Danh sách log"></div><div class=pf id=mf><span id=mfn></span><div id=pgr></div></div></section>
+<div class=spl id=spl hidden title="Kéo để đổi chiều rộng"></div>
+<section class=pane id=dp hidden><div class="pr dh"><h3>Chi tiết bước</h3>
+<button type=button class=sm id=original title="Tất cả field của bản ghi từ Graylog">Log gốc</button>
+<button type=button class=sm id=around title="Xem các log trước và sau thời điểm này">Log lân cận</button>
+<button type=button class=sm id=caller>API cha ↑</button><span style="flex:1"></span><button type=button class=sm id=dpv title="Log trước (↑)">‹</button><span id=dpn></span><button type=button class=sm id=dnx title="Log sau (↓)">›</button><button type=button class=sm id=dx title="Đóng (Esc)">%(ix)s</button></div>
+<div class=bdy id=db></div><div class=bottomLinks></div></section>
 </div></div><section class=pane id=dash hidden></section>%(ft)s<template id=ic-copy>%(ic)s</template><template id=ic-sort>%(io)s</template><template id=ic-spark>%(ia)s</template>
+<dialog id=inspect aria-labelledby=insTitle>
+<div class="pr insHead"><h3 id=insTitle>Bản ghi gốc</h3><span style="flex:1"></span>
+<button type=button class=sm id=insBack hidden>← Kết quả</button><button type=button class=sm id=insCopy>Sao chép JSON</button>
+<button type=button class=sm id=insOpen>Mở Graylog ↗</button><button type=button class=sm id=insClose>← Về trace</button></div>
+<div class="pr insBar" id=insBar>
+<select id=insScope aria-label="Phạm vi log"><option value=service>Cùng service</option><option value=thread>Cùng thread</option><option value=all>Mọi service</option></select>
+<select id=insSpan aria-label="Khoảng thời gian"><option value=5>±5 giây</option><option value=30>±30 giây</option><option value=60>±1 phút</option></select>
+<button type=button class=sm id=insPrev>‹ Trước</button><button type=button class=sm id=insNext>Sau ›</button>
+</div>
+<div class="pr insBar"><input type=text id=insFilter placeholder="Lọc kết quả…" aria-label="Lọc nội dung"><span id=insCount aria-live=polite></span></div>
+<div id=insStatus role=status></div><div class=inspectBody><div id=insList></div><div id=insRaw hidden></div></div>
+</dialog>
 <script>const SC=%(sc)s</script><script>const D=%(data)s</script>""" % {
         'err': err, 'n': E(name), 'b': B, 'nq': urllib.parse.quote(name), 'stt': E(title or 'Tất cả stream'), 'stn': 'Stream (%d)' % len(title.split(', ')) if title else 'Stream', 'stl': E((lambda p: p[0] + (' +%d' % (len(p) - 1) if len(p) > 1 else ''))((title or ('application ' + app if app else 'Tất cả stream')).split(', '))),
         'ily': ico('layers'), 'ical': ico('cal'), 'irf': ico('refresh'), 'po': ''.join('<option%s>%s' % (' selected' if p[0] == name else '', E(p[0])) for p in partners()),
         'to': ''.join('<option value="%s"%s>%s' % (E(v), ' selected' if v == tm else '', E(l)) for v, l in [(t, t) for t in TIMES] + ([] if tm in SECS else [(tm, tml(tm))]) + [('?', 'Tuỳ chọn từ – đến…')]),
-        'sc': json.dumps({'tm': tm, 'secs': SECS.get(tm, 0), 'sid': sid.split(',') if sid else [], 'streams': (lambda u: sorted(get_streams(name, live=False) or [], key=lambda x: -u.get('s:' + x[1], 0)))(usage(name))}, ensure_ascii=False).replace('</', '<\\/'),
+        'sc': js({'app':app, 'tm': tm, 'secs': SECS.get(tm, 0), 'sid': sid.split(',') if sid else [], 'streams': (lambda u: sorted(get_streams(name, live=False) or [], key=lambda x: -u.get('s:' + x[1], 0)))(usage(name))}),
         'iu': ico('user'), 'icl': ico('clock'), 'scope': scope_in, 'q': E(q), 'dq': dq, 'nt': len(T), 'nl': len(seen),
-        'ft': '<div class=ft><span>%s</span><a id=nar>Thu hẹp thời gian</a></div>' % E(' '.join(notes)) if notes else '', 'ifs': ico('full'),
+        'ft': '<div class=ft id=foot hidden><span id=footnote></span><a id=nar>Đổi thời gian</a></div>', 'ifs': ico('full'),
         'ib': ico('back'), 'is': ico('search'), 'ia': ico('spark'), 'il': ico('link'), 'ix': ico('x'), 'ic': ico('copy'), 'io': ico('sort'),
-        'data': json.dumps({'q': q, 'T': T, 'L': L, 'u': next((p[1] for p in partners() if p[0] == name), '').rstrip('/')}, ensure_ascii=False).replace('</', '<\\/')} + RJS
+        'data': js({'q': q, 'process':process, 'dashboard':dashboard, 'stats':stats, 'notes':' '.join(notes), 'T': T, 'L': L, 'u': next((p[1] for p in partners() if p[0] == name), '').rstrip('/')})} + RJS
 
 
 CHAT = """<style>
 body{max-width:900px}
-.q{scroll-margin-top:70px;margin:24px 0 10px auto;max-width:80%;width:fit-content;background:#2f6fed;color:#fff;padding:10px 14px;border-radius:14px 14px 4px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
-.ans{border:1px solid #8885;border-radius:4px 14px 14px 14px;padding:6px 18px 12px;background:var(--sf);overflow-wrap:break-word;line-height:1.6}
-.ans>p:first-child{border-left:4px solid #2f6fed;background:#2f6fed1a;padding:10px 14px;border-radius:6px}
+.q{scroll-margin-top:70px;margin:24px 0 10px auto;max-width:80%;width:fit-content;background:var(--action);color:var(--ink);padding:10px 14px;border-radius:14px 14px 4px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ans{border:1px solid var(--line);border-radius:4px 14px 14px 14px;padding:6px 18px 12px;background:var(--sf);overflow-wrap:break-word;line-height:1.6}
+.ans>p:first-child{border-left:4px solid var(--bl);background:var(--tint);padding:10px 14px;border-radius:6px}
 .ans h3{font-size:15px;margin:22px 0 8px}.ans li{margin:4px 0}
-.ans code{font:12.5px ui-monospace,Menlo,monospace;color:var(--bl)}.ans h4{font-size:13px;font-weight:600;opacity:.6;margin:22px 0 8px}.ans h4+ul{list-style:none;padding:0;margin:0 0 6px;display:flex;flex-wrap:wrap;gap:8px}.ans h4+ul li{margin:0;border:1px solid #2f6fed88;border-radius:16px;padding:5px 12px;cursor:pointer;font-size:14px}.ans h4+ul li:hover{background:#2f6fed33}
-.ans pre{background:#8882;padding:12px;border-radius:8px;overflow:auto;max-height:26em;font:12.5px/1.5 ui-monospace,Menlo,monospace}.ans pre code{background:none;padding:0}
+.ans code{font:12.5px ui-monospace,Menlo,monospace;color:var(--bl)}.ans h4{font-size:13px;font-weight:600;opacity:.6;margin:22px 0 8px}.ans h4+ul{list-style:none;padding:0;margin:0 0 6px;display:flex;flex-wrap:wrap;gap:8px}.ans h4+ul li{margin:0;border:1px solid var(--bl);border-radius:16px;padding:5px 12px;cursor:pointer;font-size:14px}.ans h4+ul li:hover{background:var(--tint)}
+.ans pre{background:var(--hover);padding:12px;border-radius:8px;overflow:auto;max-height:26em;font:12.5px/1.5 ui-monospace,Menlo,monospace}.ans pre code{background:none;padding:0}
 .ans table{display:block;width:fit-content;max-width:100%;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:14px}
-.ans th,.ans td{border-bottom:1px solid #8884;padding:7px 14px 7px 0;text-align:left;vertical-align:top}.ans th{font-size:12.5px;opacity:.6;font-weight:600;white-space:nowrap}
+.ans th,.ans td{border-bottom:1px solid var(--line);padding:7px 14px 7px 0;text-align:left;vertical-align:top}.ans th{font-size:12.5px;opacity:.6;font-weight:600;white-space:nowrap}
 .wait{padding:14px 18px}.wait>span{animation:pulse 1.4s infinite}@keyframes pulse{50%{opacity:.45}}.wait small{opacity:.6;margin:0 12px}.stop,.retry{padding:3px 12px;font-size:13px}.ans code.tr{cursor:pointer;text-decoration:underline dotted}
-#f{position:sticky;bottom:0;display:flex;gap:8px;align-items:flex-end;background:var(--bg);padding:12px 0 16px;margin-top:24px;border-top:1px solid #8885}
-#f{flex-wrap:wrap}#al{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px}#al:empty{display:none}#al span{border:1px solid #8886;border-radius:14px;padding:3px 6px 3px 12px;font-size:13px}#al b{cursor:pointer;padding:0 6px;opacity:.6}#f.dr textarea{outline:2px dashed #2f6fed}
-#f textarea{flex:1;resize:none;max-height:40vh;font-size:16px;line-height:1.5}#mm{position:absolute;bottom:100%;left:0;background:Canvas;border:1px solid #8886;border-radius:10px;padding:6px;box-shadow:0 4px 16px #0005;font-size:14px}#mm[hidden]{display:none}#mm button{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:6px 12px;border-radius:6px;cursor:pointer;white-space:pre}#mm button:hover,#mm button:focus{background:#3b82f6;color:#fff;outline:0}#mm small{display:block;padding:4px 10px;opacity:.7}#f button:disabled{opacity:.45;cursor:default}
-</style><title>Graylog AI — @N@</title>
-<div class=nav><a class=btn href="@FORM@" onclick="if(history.length>1){history.back();return false}">← Quay lại</a><a class=btn id=fw hidden href="javascript:history.forward()">Tới →</a>
-<a class="btn p" href="@FORM@">🔍 Tìm / hỏi câu khác</a><a class="btn r" href="@B@">🏠 Đối tác</a></div>
+#f{position:sticky;bottom:0;display:flex;gap:8px;align-items:flex-end;background:var(--bg);padding:12px 0 16px;margin-top:24px;border-top:1px solid var(--line)}
+#f{flex-wrap:wrap}#al{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px}#al:empty{display:none}#al span{border:1px solid var(--edge);border-radius:14px;padding:3px 6px 3px 12px;font-size:13px}#al b{cursor:pointer;padding:0 6px;opacity:.6}#f.dr textarea{outline:2px dashed var(--bl)}
+#f textarea{flex:1;resize:none;max-height:40vh;font-size:16px;line-height:1.5}#mm{position:absolute;bottom:100%;left:0;background:var(--sf);border:1px solid var(--edge);border-radius:10px;padding:6px;box-shadow:0 4px 16px #0005;font-size:14px}#mm[hidden]{display:none}#mm button{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:6px 12px;border-radius:6px;cursor:pointer;white-space:pre}#mm button:hover,#mm button:focus{background:var(--action);color:var(--ink);outline:0}#mm small{display:block;padding:4px 10px;opacity:.7}#f button:disabled{opacity:.45;cursor:default}
+</style><title>Graylog AI — @N@ · @TIME@</title>
+<div class=nav><h2>Phân tích với AI</h2><button type=button class=btn id=focusLog hidden>Về tab log</button><a class=btn id=fw hidden href="javascript:history.forward()">Tới →</a>
+<a class="btn p" href="@FORM@">Tra cứu log</a><a class="btn r" href="@B@">Đối tác</a></div>
 @CTX@
 <div id=chat>@ITEMS@</div>
 <form id=f method=post action="@B@/more"><input type=hidden name=name value="@N@"><input type=hidden name=tid value="@TID@">
 <div id=al></div><button type=button id=ab title="Đính kèm hình / file (cũng có thể dán hình hoặc kéo thả file vào ô này). Tối đa 5 file, mỗi file 10 MB. File được gửi nguyên vẹn lên AI, không che dữ liệu.">📎</button><input type=file id=fi multiple hidden>
-<textarea name=q rows=3 autofocus></textarea><button class=p>Gửi ↑</button></form>@SF@
+<textarea name=q rows=2 title="Enter để gửi, Shift+Enter để xuống dòng, /model để đổi mô hình" placeholder="Hỏi thêm về trace này…" autofocus></textarea><button class=p>Gửi ↑</button></form>@SF@
 <script>
 const S=sessionStorage,fn=()=>+S.fwd||0;addEventListener(`pageshow`,()=>{fw.hidden=!(fn()>0||(window.navigation&&navigation.canGoForward))});addEventListener(`click`,e=>{const a=e.target.closest(`a`);if(!a)return;S.fwd=a.id==`fw`?fn()-1:a.getAttribute(`onclick`)?fn()+1:0},true);addEventListener(`submit`,e=>{if(!e.defaultPrevented)S.fwd=0});
 const chat=document.getElementById('chat'),f=document.getElementById('f'),t=f.q,btn=f.querySelector('button.p'),al=document.getElementById('al'),fi=document.getElementById('fi');
@@ -867,8 +1911,26 @@ const b64=x=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.re
 document.getElementById('ab').onclick=()=>fi.click();fi.onchange=()=>{add(fi.files);fi.value=''};
 t.addEventListener('paste',e=>{const fs=[...e.clipboardData.files];if(fs.length){e.preventDefault();add(fs)}});
 f.ondragover=e=>{e.preventDefault();f.classList.add('dr')};f.ondragleave=()=>f.classList.remove('dr');f.ondrop=e=>{e.preventDefault();f.classList.remove('dr');add(e.dataTransfer.files)};
+// Chọn lại đúng tab đã yêu cầu phân tích, kể cả khi thứ tự tab thay đổi.
+const focusLog=document.getElementById('focusLog'),bridge=window.webkit?.messageHandlers?.focusLog;
+if(window.frameElement?.id==='aiFrame'){
+  focusLog.hidden=false;
+  focusLog.onclick=()=>parent.document.getElementById('navSearch').click();
+}else if(bridge){
+  bridge.postMessage('available').then(ok=>{focusLog.hidden=!ok});
+  focusLog.onclick=async()=>{
+    if(await bridge.postMessage('select'))return;
+    focusLog.hidden=true;
+    alert('Tab log ban đầu đã đóng. Bạn có thể mở lại từ Tra log.');
+  };
+  document.getElementById('navSearch').onclick=async e=>{
+    e.preventDefault();
+    if(!await bridge.postMessage('select'))location.assign(document.getElementById('navSearch').href);
+  };
+}
 function mark(){if(document.getElementById('sf'))chat.querySelectorAll('.ans code').forEach(c=>{if(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(c.textContent.trim())){c.className='tr';c.title='Mở log của trace này'}})}
-function busy(){mark();const w=!!chat.querySelector('.wait');btn.disabled=w;t.placeholder=w?'AI đang trả lời…':'Hỏi tiếp về kết quả này… (Enter để gửi, Shift+Enter xuống dòng, gõ /model để đổi model AI)'}
+document.querySelectorAll('.conversations .h').forEach(a=>a.classList.toggle('current',a.pathname===location.pathname));
+function busy(){mark();const w=!!chat.querySelector('.wait');btn.disabled=w;t.placeholder=w?'AI đang trả lời…':'Hỏi thêm về trace này…'}
 function last(){const q=chat.querySelectorAll('.q');q.length&&q[q.length-1].scrollIntoView({block:'start'})}
 async function poll(){
   try{const d=new DOMParser().parseFromString(await(await fetch(location.href)).text(),'text/html').getElementById('chat');
@@ -886,7 +1948,7 @@ f.onsubmit=async e=>{e.preventDefault();if(btn.disabled||!(t.value.trim()||A.len
 chat.onclick=e=>{const li=e.target.closest('h4+ul li'),c=e.target.closest('code.tr');
   if(e.target.closest('.stop')){e.target.disabled=true;fetch('@B@/stop',{method:'POST',body:new URLSearchParams({name:f.elements.name.value,tid:f.elements.tid.value})});return}
   if(e.target.closest('.retry')){const qs=chat.querySelectorAll('.q');t.value=qs[qs.length-1].textContent;f.requestSubmit();return}
-  if(c){const sf=document.getElementById('sf');sf.elements.q.value=c.textContent.trim();sf.requestSubmit(sf.querySelector('button'));return}
+  if(c){const sf=document.getElementById('sf');sf.elements.q.value=c.textContent.trim();sf.querySelector('button').value='process';sf.requestSubmit(sf.querySelector('button'));return}
   if(li){t.value=li.textContent.trim();t.oninput();t.focus()}};
 // gõ /model (hoặc chỉ /) trong ô chat -> danh sách model, lấy từ ô Model của Cài đặt AI; chọn là lưu, áp dụng từ câu kế tiếp
 // ponytail: chỉ có lệnh /model; chọn bằng chuột, hoặc Enter rồi Tab + Enter
@@ -927,14 +1989,14 @@ def chat_page(name, tid):
             ans = '<div class="ans wait"><span>%s</span><small>đã chờ %d:%02d · tự dừng sau 8:00</small><button type=button class=stop>⏹ Dừng</button></div>' % (
                 '🔎 Đã chạy %d truy vấn log — đang đọc và phân tích…' % n if n else '🤖 Đang khởi động AI, chưa truy vấn log…', age // 60, age % 60)
         items.append('<div class=q>%s</div>%s' % (E(meta[4]), ans))
-    out = CSS + CHAT
+    out = CSS + navigation(name, 'chat') + '<aside class=conversations><a class="p btn" href="@FORM@&amp;view=ai">+ Hội thoại mới</a><h3>Gần đây</h3>' + ''.join(history(name)) + '</aside><main class=conversation>' + CHAT + '</main>'
     try:   # phạm vi của cuộc hỏi (stream, thời gian) -> bấm vào trace id trong câu trả lời là mở đúng log làm bằng chứng
         sc = json.load(open(os.path.join(d, tid + '.scope')))
         sf = '<form id=sf hidden method=post action="%s/ask">%s<input name=q><button name=act value=search></button></form>' % (
             B, ''.join('<input name=%s value="%s">' % (k, E(v)) for k, v in [('name', name)] + sorted(sc.items())))
     except (OSError, ValueError): sf = ''
     out = out.replace('@SF@', sf)
-    for k, v in [('@ITEMS@', ''.join(items)), ('@FORM@', '%s/ask?name=%s' % (B, urllib.parse.quote(name))), ('@B@', B),
+    for k, v in [('@TIME@', tid[9:11]+':'+tid[11:13]+':'+tid[13:15]), ('@ITEMS@', ''.join(items)), ('@FORM@', '%s/ask?name=%s' % (B, urllib.parse.quote(name))), ('@B@', B),
                  ('@N@', E(name)), ('@CTX@', ctx(name, label)), ('@TID@', tid)]:
         out = out.replace(k, v)
     return out
@@ -984,10 +2046,10 @@ AIS = (('claude', 'Claude', 'qua Claude Code'), ('codex', 'OpenAI', 'qua Codex C
 # Cmd+F: Graylog.app (WKWebView) không có sẵn ô tìm trong trang nên tự làm; trình duyệt thật (Windows) giữ nguyên Ctrl+F của nó.
 # Đang mở Chi tiết log thì chỉ tìm trong đó, không thì tìm cả trang. Enter / Shift+Enter: kết quả sau / trước, Esc: đóng.
 # ponytail: chỉ tìm chữ đang hiện (khối JSON đang thu gọn thì bỏ qua), tối đa 5000 chỗ khớp
-FIND = """<style>#serr{margin:0}#gf{position:fixed;top:10px;right:16px;z-index:99;display:flex;gap:2px;align-items:center;background:Canvas;border:1px solid #8886;border-radius:8px;padding:5px 6px;box-shadow:0 6px 20px #0008;font-size:13px}
-#gf[hidden]{display:none}#gf div{display:flex;align-items:center;border:1px solid #8886;border-radius:6px;padding:0 3px;background:#8881}#gf div:focus-within{border-color:#3b82f6}
-#gf input{width:200px;margin:0;border:0;background:none;outline:0;padding:5px 6px;font-size:13px;box-shadow:none}#gf span{min-width:112px;padding:0 8px;white-space:nowrap;font-variant-numeric:tabular-nums}#gf span.no{color:#e5484d}
-#gf button{border:0;background:none;color:inherit;font:13px ui-monospace,Menlo,monospace;padding:3px 6px;border-radius:5px;cursor:pointer;opacity:.75;min-width:0;margin:0}#gf button:hover{background:#8883;opacity:1}#gf button.on{background:#3b82f655;opacity:1;box-shadow:inset 0 0 0 1px #3b82f6}
+FIND = """<style>#serr{margin:0}#gf{position:fixed;top:10px;right:16px;z-index:99;display:flex;gap:2px;align-items:center;background:var(--sf);border:1px solid var(--edge);border-radius:8px;padding:5px 6px;box-shadow:0 6px 20px #0008;font-size:13px}
+#gf[hidden]{display:none}#gf div{display:flex;align-items:center;border:1px solid var(--edge);border-radius:6px;padding:0 3px;background:var(--hover)}#gf div:focus-within{border-color:var(--accent)}
+#gf input{width:200px;margin:0;border:0;background:none;outline:0;padding:5px 6px;font-size:13px;box-shadow:none}#gf span{min-width:112px;padding:0 8px;white-space:nowrap;font-variant-numeric:tabular-nums}#gf span.no{color:var(--rd)}
+#gf button{border:0;background:none;color:inherit;font:13px ui-monospace,Menlo,monospace;padding:3px 6px;border-radius:5px;cursor:pointer;opacity:.75;min-width:0;margin:0}#gf button:hover{background:#8883;opacity:1}#gf button.on{background:var(--tint);opacity:1;box-shadow:inset 0 0 0 1px var(--accent)}
 ::highlight(gf){background:#f5b30166}::highlight(gfc){background:#ff8a00;color:#000}</style>
 <div id=gf hidden><div><input placeholder="Tìm" autocomplete=off spellcheck=false><button type=button title="Phân biệt hoa thường">Aa</button><button type=button title="Khớp nguyên từ"><u>ab</u></button><button type=button title="Biểu thức chính quy (regex)">.*</button></div><span></span><button type=button title="Kết quả trước (Shift+Enter)">↑</button><button type=button title="Kết quả sau (Enter)">↓</button><button type=button title="Đóng (Esc)">✕</button></div>
 <script>if(!/Safari|Firefox/.test(navigator.userAgent)&&window.Highlight){const gf=document.getElementById('gf'),inp=gf.querySelector('input'),lab=gf.querySelector('span'),bs=gf.querySelectorAll('button');let rs=[],i=0;
@@ -1002,12 +2064,12 @@ const go=d=>{const k=i;scan();i=rs.length?(k+d+rs.length)%rs.length:0;show()},en
 inp.oninput=()=>{scan();i=0;show()};for(const k of[0,1,2])bs[k].onclick=()=>{bs[k].classList.toggle('on');inp.oninput();inp.focus()};bs[3].onclick=()=>go(-1);bs[4].onclick=()=>go(1);bs[5].onclick=end;
 inp.onkeydown=e=>{e.stopPropagation();if(e.key=='Enter'){e.preventDefault();go(e.shiftKey?-1:1)}if(e.key=='Escape')end()};
 // Graylog.app gọi glFind() từ menu Edit > Find… (Cmd+F): phím tắt của menu luôn tới nơi, còn keydown trong trang thì không chắc
-window.glFind=()=>{gf.hidden=false;
+window.glFind=()=>{if(document.body.classList.contains('inAI'))return document.getElementById('aiFrame').contentWindow.glFind?.();if(document.getElementById('inspect')?.open){document.getElementById('insFilter').focus();return}gf.hidden=false;
   inp.focus();inp.select();go(0);
   const r=root(),c=r.getBoundingClientRect(),h=r.firstElementChild;gf.style.top=(r==document.body?10:(h?h.getBoundingClientRect().bottom:c.top)+6)+'px';gf.style.right=(r==document.body?16:innerWidth-c.right+18)+'px';   // đang mở Chi tiết log -> ô tìm nằm ngay góc trên phải khung đó
 };addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&!e.altKey&&(e.code=='KeyF'||e.key.toLowerCase()=='f')){e.preventDefault();glFind()}},true)}</script>"""
 
-VFT = '<style>body{padding-bottom:20px;position:relative;min-height:calc(100vh - 100px)}</style><small style="position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:11px;opacity:.45;pointer-events:none;z-index:1">Graylog v%s</small>' % VERSION
+VFT = '<style>body{padding-bottom:20px;position:relative;min-height:calc(100vh - 100px)}</style><small id=vft style="position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:11px;opacity:.45;pointer-events:none;z-index:1">Graylog v%s</small>' % VERSION
 
 
 def gear():   # nút bánh răng góc trên phải ở mọi màn hình: chọn nhà cung cấp AI (lưu ở ai.json, gl.py đọc khi hỏi)
@@ -1019,25 +2081,25 @@ def gear():   # nút bánh răng góc trên phải ở mọi màn hình: chọn 
     try: th = open(os.path.join(CONF, 'theme')).read().strip()
     except OSError: th = ''
     if th not in ('light', 'dark'): th = ''
-    return """<style>#cfg{position:fixed;top:10px;right:14px;z-index:30;width:36px;height:36px;padding:0;border:1px solid #8886;border-radius:50%%;background:Canvas;color:CanvasText;font-size:18px;line-height:1;cursor:pointer;opacity:.75}#cfg:hover{opacity:1}
-#cfd{border:1px solid #8886;border-radius:12px;padding:20px 22px;width:min(480px,90vw);box-sizing:border-box;font:15px/1.5 -apple-system,sans-serif;color:CanvasText;background:Canvas}#cfd::backdrop{background:#0008}
+    return """<style>#cfg{position:fixed;top:10px;right:14px;z-index:30;width:36px;height:36px;padding:0;border:1px solid var(--edge);border-radius:50%%;background:var(--sf);color:var(--text);font-size:18px;line-height:1;cursor:pointer;opacity:.75}#cfg:hover{opacity:1}
+#cfd{border:1px solid var(--edge);border-radius:12px;padding:20px 22px;width:min(480px,90vw);box-sizing:border-box;font:15px/1.5 -apple-system,sans-serif;color:var(--text);background:var(--sf)}#cfd::backdrop{background:#0008}
 #cfd h3{margin:0 0 2px;font-size:18px}#cfd small{opacity:.65}#cfd label{display:flex;gap:10px;align-items:baseline;font-weight:400;margin:10px 0;cursor:pointer}#cfd label input{width:auto;margin:0}#cfd label[hidden]{display:none}#cfd label b{min-width:76px}
-#cfc{width:100%%;box-sizing:border-box;font:13px ui-monospace,monospace;padding:8px 10px;border:1px solid #8888;border-radius:8px;background:none;color:inherit}
-#cfh{white-space:pre-wrap;font:12px/1.6 ui-monospace,monospace;border:1px solid #8885;border-radius:8px;padding:10px 12px;margin:12px 0 0;overflow:auto;user-select:text;-webkit-user-select:text}#cfh:empty{display:none}#cfd i{font-style:normal;font-size:12px;margin-left:auto}#cfd i.y{color:#2a9d5c}#cfd i.n{color:#d98a1c}
-#cfo{white-space:pre-wrap;font-size:13px;max-height:9em;overflow:auto;margin:12px 0 0}#cfo:empty{display:none}#cfd .cfb{display:flex;gap:10px;margin-top:16px}#cfd .cfb button{font:inherit;padding:7px 14px;border-radius:8px;cursor:pointer}#cft{display:flex;gap:14px;align-items:baseline;margin-top:14px;padding-top:12px;border-top:1px solid #8884}#cfd #cft label{margin:0;gap:6px}</style>
+#cfc{width:100%%;box-sizing:border-box;font:13px ui-monospace,monospace;padding:8px 10px;border:1px solid var(--edge);border-radius:8px;background:none;color:inherit}
+#cfh{white-space:pre-wrap;font:12px/1.6 ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:12px 0 0;overflow:auto;user-select:text;-webkit-user-select:text}#cfh:empty{display:none}#cfd i{font-style:normal;font-size:12px;margin-left:auto}#cfd i.y{color:var(--gn)}#cfd i.n{color:var(--am)}
+#cfo{white-space:pre-wrap;font-size:13px;max-height:9em;overflow:auto;margin:12px 0 0}#cfo:empty{display:none}#cfd .cfb{display:flex;gap:10px;margin-top:16px}#cfd .cfb button{font:inherit;padding:7px 14px;border-radius:8px;cursor:pointer}#cft{display:flex;gap:14px;align-items:baseline;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}#cfd #cft label{margin:0;gap:6px}</style>
 <button id=cfg type=button title="Cài đặt AI: chọn nhà cung cấp" aria-label="Cài đặt AI">⚙</button><script>/* Graylog.app: mở cài đặt bằng menu Graylog > Settings… (Cmd+,) nên ẩn nút; bản trình duyệt (Windows) vẫn hiện */if(!/Safari|Firefox/.test(navigator.userAgent))document.getElementById("cfg").hidden=true</script>
-<dialog id=cfd><h3>Cài đặt AI</h3><small>Phần "Phân tích với AI" sẽ hỏi nhà cung cấp chọn ở đây, qua công cụ dòng lệnh của họ trên máy này. App không giữ API key nào.</small>
+<dialog id=cfd><h3><button type=button onclick="document.getElementById('cfx').click()" aria-label="Quay lại">←</button> Cài đặt</h3><div class=preferences><section><h4>Công cụ AI</h4><small>Phần "Phân tích với AI" sẽ hỏi nhà cung cấp chọn ở đây, qua công cụ dòng lệnh của họ trên máy này. App không giữ API key nào.</small>
 %s<input id=cfc value="%s" placeholder="vd: ollama run llama3" spellcheck=false hidden>
-<label id=cffl><b>Model</b><select id=cff style="font:inherit">%s</select></label>
-<div id=cfh></div><p id=cfo></p><div id=cft><b>Giao diện</b>%s</div><div class=cfb><button class=p id=cfs type=button>Lưu và kiểm tra</button><button id=cfx type=button>Đóng</button><small style="margin:auto 0 auto auto">Graylog %s</small></div></dialog>
+<label id=cffl><b>Mô hình</b><select id=cff style="font:inherit">%s</select></label>
+<div id=cfh></div><p id=cfo></p></section><section><h4>Giao diện</h4><div id=cft>%s</div><h4>Kết nối</h4><span id=cfPartner></span><button type=button onclick="document.querySelector('.brand').click()">Quản lý →</button></section></div><div class=cfb><button class=p id=cfs type=button>Lưu và kiểm tra</button><button id=cfx type=button>Đóng</button><small style="margin:auto 0 auto auto">Graylog %s</small></div></dialog>
 <script>(()=>{const $=i=>document.getElementById(i),d=$('cfd'),TH=v=>document.documentElement.style.colorScheme=v||'light dark',o=$('cfo'),c=$('cfc'),v=()=>d.querySelector('input[name=cfp]:checked').value,s=()=>{c.hidden=v()!='custom';$('cffl').hidden=v()!='claude';$('cfh').textContent=(S[v()]||[])[0]?'':(S[v()]||[])[1]||''};let S={};
 const st=async()=>{try{S=await(await fetch('%s/aistat',{method:'POST'})).json()}catch(_){}for(const k in S){const i=$('cfi-'+k);if(S[k][0]!=null){i.textContent=S[k][0]?'đã cài':'chưa cài';i.className=S[k][0]?'y':'n'}}s()};
-const R=()=>[...d.querySelectorAll('input[name=cfp]')];$('cfg').onclick=()=>{R().forEach(r=>r.checked=r.defaultChecked);c.value=c.defaultValue;$('cff').value=$('cff').dataset.v||$('cff').querySelector('[selected]').value;o.textContent='';s();d.showModal();st()};$('cfx').onclick=()=>d.close();d.onchange=s;s();TH('%s');d.querySelectorAll('input[name=cfth]').forEach(r=>r.onchange=()=>{TH(r.value);fetch('%s/theme',{method:'POST',body:new URLSearchParams({t:r.value})})});
+const R=()=>[...d.querySelectorAll('input[name=cfp]')];$('cfg').onclick=()=>{R().forEach(r=>r.checked=r.defaultChecked);c.value=c.defaultValue;$('cff').value=$('cff').dataset.v||$('cff').querySelector('[selected]').value;o.textContent='';$('cfPartner').textContent=$('sp')?.value||document.querySelector('.host')?.textContent.replace(' ▾','')||'';s();d.showModal();st()};$('cfx').onclick=()=>d.close();d.onchange=s;s();TH('%s');d.querySelectorAll('input[name=cfth]').forEach(r=>r.onchange=()=>{TH(r.value);fetch('%s/theme',{method:'POST',body:new URLSearchParams({t:r.value})})});
 $('cfs').onclick=async()=>{$('cfs').disabled=true;o.textContent='Đang lưu và hỏi thử một câu, chờ chút…';
 try{o.textContent=await(await fetch('%s/ai',{method:'POST',body:new URLSearchParams({p:v(),cmd:c.value,model:$('cff').value})})).text();R().forEach(r=>r.defaultChecked=r.checked);$('cff').dataset.v=$('cff').value;c.defaultValue=c.value}catch(_){o.textContent='Không lưu được.'}$('cfs').disabled=false;st()}})()</script>""" % (
-        ''.join('<label><input type=radio name=cfp value=%s%s><b>%s</b><small>%s</small><i id=cfi-%s></i></label>' % (k, ' checked' if k == cur else '', n, h, k) for k, n, h in AIS),
+        ''.join('<label><input type=radio name=cfp value=%s%s><span class=cliIcon>›_</span><b>%s</b><small>%s</small><i id=cfi-%s></i></label>' % (k, ' checked' if k == cur else '', n, h, k) for k, n, h in AIS),
         E(str(d.get('cmd', ''))), ''.join('<option value=%s%s>%s</option>' % (k, ' selected' if k == (d.get('model') if d.get('model') in ('haiku', 'opus', 'fable', 'default') else 'sonnet') else '', n) for k, n in (
-            ('sonnet', 'Sonnet — nhanh, tốn ít token'), ('haiku', 'Haiku — tốn ít token nhất, phân tích nông hơn'), ('opus', 'Opus — kỹ hơn, chậm và tốn hơn Sonnet'), ('fable', 'Fable — mạnh nhất, chậm và tốn nhất'), ('default', 'Mặc định của Claude Code — theo cài đặt Claude Code trên máy'))), ''.join('<label><input type=radio name=cfth value="%s"%s>%s</label>' % (k, ' checked' if k == th else '', n) for k, n in (('', 'Theo hệ thống'), ('light', 'Sáng'), ('dark', 'Tối'))),
+            ('sonnet', 'Sonnet — nhanh, tốn ít token'), ('haiku', 'Haiku — tốn ít token nhất, phân tích nông hơn'), ('opus', 'Opus — kỹ hơn, chậm và tốn hơn Sonnet'), ('fable', 'Fable — mạnh nhất, chậm và tốn nhất'), ('default', 'Mặc định của Claude Code — theo cài đặt Claude Code trên máy'))), ''.join('<label><input type=radio name=cfth value="%s"%s>%s</label>' % (k, ' checked' if k == th else '', n) for k, n in (('light', 'Sáng'), ('dark', 'Tối'), ('', 'Hệ thống'))),
         'v' + VERSION, B, th, B, B)
 
 
@@ -1062,8 +2124,8 @@ def check_update():   # bản phát hành (release) mới nhất trên GitHub c�
 
 
 def upd():
-    return """<style>#upd{position:fixed;right:16px;bottom:16px;z-index:40;display:flex;gap:14px;align-items:center;max-width:min(440px,90vw);padding:12px 14px 12px 16px;border:1px solid #8886;border-radius:14px;background:Canvas;color:CanvasText;box-shadow:0 8px 24px #0005;font:14px/1.4 -apple-system,sans-serif}
-#upd b{display:block}#upd small{opacity:.65;white-space:pre-wrap;user-select:text;-webkit-user-select:text}#upd button{font:inherit;font-weight:600;padding:7px 14px;border-radius:18px;cursor:pointer;white-space:nowrap}#upd .x{border:0;background:none;color:inherit;opacity:.5;padding:0 2px;font-weight:400}#upn{position:fixed;top:9px;right:13px;z-index:31;width:11px;height:11px;border-radius:50%%;background:#e5484d;border:2px solid Canvas;pointer-events:none}</style>
+    return """<style>#upd{position:fixed;right:16px;bottom:16px;z-index:40;display:flex;gap:14px;align-items:center;max-width:min(440px,90vw);padding:12px 14px 12px 16px;border:1px solid var(--edge);border-radius:14px;background:var(--sf);color:var(--text);box-shadow:0 8px 24px #0005;font:14px/1.4 -apple-system,sans-serif}
+#upd b{display:block}#upd small{opacity:.65;white-space:pre-wrap;user-select:text;-webkit-user-select:text}#upd button{font:inherit;font-weight:600;padding:7px 14px;border-radius:18px;cursor:pointer;white-space:nowrap}#upd .x{border:0;background:none;color:inherit;opacity:.5;padding:0 2px;font-weight:400}#upn{position:fixed;top:9px;right:13px;z-index:31;width:11px;height:11px;border-radius:50%%;background:var(--rd);border:2px solid var(--sf);pointer-events:none}</style>
 <i id=upn title="Có bản mới"></i><div id=upd hidden><div><b>Có bản mới</b><small id=upm>%s</small></div><button class=p id=upb type=button>Cập nhật</button><button class=x id=upx type=button title="Để sau">×</button></div>
 <script>(()=>{const $=i=>document.getElementById(i),u=$('upd');u.hidden=!!sessionStorage.upx;$('upx').onclick=()=>{sessionStorage.upx=1;u.hidden=true};$('cfg').addEventListener('click',()=>{u.hidden=false});
 let fc='';$('upb').onclick=async()=>{$('upb').disabled=true;$('upm').textContent='Đang tải bản mới, chờ chút…';let r='';try{r=await(await fetch('%s/update',{method:'POST',body:new URLSearchParams({force:fc})})).text()}catch(_){}
@@ -1073,7 +2135,66 @@ if(r.trim()=='OK'){$('upm').textContent='Xong. App đang mở lại; nếu cửa
 
 PAGES = {}   # body của form tìm -> trang kết quả đã trả
 
+def original_record(name, ref):
+    code, out = gl('_msg', name, *ref.split('/'))
+    if code: return None
+    try:
+        fields = json.loads(out)['message']['fields']
+        return fields if isinstance(fields, dict) else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def nearby_logs(name, fields, scope, seconds, offset):
+    # Dùng giờ ghi của log được chọn, không dùng giờ máy khi người dùng mở hộp thoại.
+    try:
+        t = datetime.datetime.fromisoformat(fields['timestamp'].replace('Z', '+00:00')).astimezone(datetime.timezone.utc)
+    except (ValueError, AttributeError, TypeError, KeyError, OverflowError):
+        return {'error':'Bản ghi không có mốc giờ hợp lệ.'}
+    window = '~'.join((t + datetime.timedelta(seconds=n)).isoformat(timespec='milliseconds').replace('+00:00','Z')
+                      for n in (-seconds, seconds))
+    conditions = {}
+    if scope != 'all':
+        service = next((k for k in ('application','service_name','source') if fields.get(k)), None)
+        if not service: return {'error':'Không có service trên bản ghi này.'}
+        conditions[service] = fields[service]
+    if scope == 'thread':
+        thread = next((k for k in ('threadName','thread_name') if fields.get(k)), None)
+        if not thread: return {'error':'Bản ghi không có tên thread.'}
+        conditions[thread] = fields[thread]
+        if fields.get('source'): conditions['source'] = fields['source']
+    q = ' AND '.join(k + ':' + json.dumps(str(v), ensure_ascii=False) for k,v in conditions.items()) or '*'
+    result = page_data(gl('_search', name, '', '', window, q, str(offset)))
+    if result is None: return {'error':'Không tải được log lân cận. Thử thu hẹp thời gian.'}
+    rows = result['messages']
+    # Một số field dạng text bị Graylog tách từ. Kiểm tra lại giá trị chính xác.
+    matches = [row_summary(row) for row in rows
+               if all(row['message'].get(k)==v for k,v in conditions.items())]
+    total = result.get('total_results')
+    more = isinstance(total,int) and offset + len(rows) < total
+    return {'rows':matches, 'total':total, 'scanned':len(rows),
+            'next':offset+len(rows) if more and rows and offset+len(rows)<=9999 else None,
+            'partial':bool(result.get('errors') or result.get('timed_out') or not isinstance(total,int)
+                           or more and (not rows or offset+len(rows)>9999))}
+
+
+def message_url(name, ref):
+    url = next((p[1] for p in partners() if p[0]==name), '')
+    u = urllib.parse.urlsplit(url if '://' in url else 'http://' + url)
+    if u.scheme not in ('http','https') or not u.hostname or u.username or u.password: return ''
+    return urllib.parse.urlunsplit((u.scheme, u.netloc, '/messages/'+ref, '', ''))
+
+
 class H(http.server.BaseHTTPRequestHandler):
+    def json_reply(self, obj, status=200):
+        data = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header('Content-Type','application/json; charset=utf-8')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Content-Length',str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def log_message(self, *a): pass
 
     def page(self, body, code=200):
@@ -1095,9 +2216,10 @@ class H(http.server.BaseHTTPRequestHandler):
             edit = q.get('edit', '')
             return self.page(main_page(q.get('m', ''), edit if edit in names else ''))
         if u.path == B + '/ask' and q.get('name') in names:
+            if q.get('view') == 'saved': return self.page(library(q['name']))
             streams = get_streams(q['name'], live=False)
             if streams is None: return self.go(msg='Không lấy được danh sách stream của %s (sai mật khẩu hoặc không tới được server).' % q['name'])
-            return self.page(ask_page(q['name'], streams))
+            return self.page(ask_page(q['name'], streams, q.get('view') == 'ai'))
         m = re.fullmatch(re.escape(B) + r'/c/([a-z0-9._-]+)/(\d{8}-\d{6})', u.path)
         body = m and m.group(1) in names and chat_page(m.group(1), m.group(2))
         if body: return self.page(body)
@@ -1126,7 +2248,7 @@ class H(http.server.BaseHTTPRequestHandler):
             old = any([x[0]] + x[2:5] == [it[0]] + it[2:] for x in favs(g('name')))   # mục đã lưu thì luôn gỡ được, kể cả khi stream của nó đã bị xoá
             if g('name') not in names or not old and (len(sids) > 20 or any(i not in ids for i in sids) or not (tm in SECS or span(tm))): return self.page('')
             l = favs(g('name'), it if g('op') == 't' else None); on = any([x[0]] + x[2:5] == [it[0]] + it[2:] for x in l)
-            return self.page(FAVCSS + '<button type=button id=fvb title="%s">%s</button>' % ('Gỡ khỏi Ưa thích' if on else 'Lưu phạm vi và câu tìm đang xem vào Ưa thích', '★' if on else '☆')
+            return self.page(FAVCSS + '<button type=button id=fvb title="%s">%s</button>' % ('Gỡ khỏi Ưa thích' if on else 'Lưu phạm vi và câu tìm đang xem vào Ưa thích', '♥ Đã lưu' if on else '♡ Lưu bộ lọc')
                              + (l and '<details><summary>Ưa thích (%d)</summary><div>%s</div></details>' % (len(l), rerun(g('name'), [x + [''] for x in l], FAVX)) or ''))
         if u.path == B + '/lastchat':
             m = re.search(r'href="([^"]+)"><b>(.*?)</b>', (history(g('name')) or [''])[0])
@@ -1146,6 +2268,26 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.page(out)   # nút bánh răng: lưu rồi hỏi thử một câu
         if u.path == B + '/test': return self.page(gl('_test', g('old'), g('url'), g('user'), stdin=f.get('pw', [''])[0])[1])
         if g('name') not in names: return self.page('Không có đối tác này', 400)
+        if u.path in (B+'/record', B+'/nearby', B+'/open-record'):
+            ref = g('ref')
+            if not re.fullmatch(r'[\w.-]+/[\w-]+', ref) or ref.split('/')[0] in ('.','..'):
+                return self.json_reply({'error':'Thiếu mã bản ghi Graylog.'}, 400)
+            if u.path == B+'/open-record':
+                import webbrowser
+                url = message_url(g('name'),ref)
+                if not url or not webbrowser.open_new_tab(url):
+                    return self.json_reply({'error':'Không mở được trình duyệt.'}, 502)
+                return self.json_reply({'opened':True})
+            if u.path == B+'/nearby' and (g('scope') not in ('service','thread','all')
+                    or g('seconds') not in ('5','30','60') or not re.fullmatch('[0-9]{1,4}',g('offset'))):
+                return self.json_reply({'error':'Phạm vi không hợp lệ.'}, 400)
+            fields = original_record(g('name'),ref)
+            if fields is None:
+                return self.json_reply({'error':'Không tải được bản gốc. Kiểm tra kết nối hoặc thời gian lưu log.'},502)
+            if u.path == B+'/record':
+                # Không đưa ID số lớn qua JSON.parse của trình duyệt.
+                return self.json_reply({'raw':json.dumps(fields,ensure_ascii=False,indent=2), 'count':len(fields)})
+            return self.json_reply(nearby_logs(g('name'),fields,g('scope'),int(g('seconds')),int(g('offset'))))
         if u.path == B + '/pw': return self.page(gl('_pw', g('name'))[1])   # con mắt ở form Sửa: xem mật khẩu đã lưu
         if u.path == B + '/open': return self.go(msg=gl(g('name'))[1])
         if u.path == B + '/rm': return self.go(msg=gl('rm', g('name'))[1])
@@ -1193,17 +2335,22 @@ class H(http.server.BaseHTTPRequestHandler):
                 # ponytail: lấy ±30 phút quanh log; trace kéo dài hơn thì tự nới thời gian
                 f.update(sid=[''], app=[''], q=['"%s"' % msg['trace_id'] if re.fullmatch(UUID, str(msg.get('trace_id'))) else '_id:' + m[2]],
                          tm=['~'.join((t + datetime.timedelta(minutes=d)).strftime('%Y-%m-%dT%H:%M') for d in (-30, 30))])
-            ids = dict((i, t) for t, i in get_streams(g('name'), live=False) or [])
+            if g('act') == 'process': f.update(sid=[''], app=[''])
+            ids = dict((i, t) for t, i in get_streams(g('name'), live=False) or []) if g('sid') else {}
             sid, tm = g('sid'), g('tm')
             sids = sid.split(',') if sid else []
             title = ', '.join(ids.get(i, '') for i in sids)
             if len(sids) > 20 or any(i not in ids for i in sids) or not (tm in SECS or span(tm)): return self.page('Dữ liệu không hợp lệ', 400)
+            process = ''
+            if g('act') == 'process':
+                process = trace_key(g('q'))
+                if not process: return self.page('ID không hợp lệ', 400)
             if g('auto'): pass   # tự làm mới: không tính vào hay-dùng / gần đây
             elif sids: [usage(g('name'), 's:' + i) for i in sids]
             elif re.fullmatch(r'[A-Za-z0-9._-]+', g('app')): usage(g('name'), 'a:' + g('app'))
             if g('act') != 'ai' and not g('auto'): searches(g('name'), [sid, title, g('app') if not sid else '', tm, g('q')])
             if g('act') != 'ai':
-                out = search_page(g('name'), sid, title, g('app'), tm, g('q'))
+                out = search_page(g('name'), sid, title, g('app'), tm, g('q'), process, g('act') == 'dashboard')
                 if g('auto') and 'id=serr' in out: return self.page('', 502)   # làm mới tại chỗ gặp lỗi: giữ dữ liệu đang xem, chỉ báo "Làm mới lỗi"
                 if g('_t') and not g('auto'):
                     PAGES[raw] = out
@@ -1219,7 +2366,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.page('', 404)
 
 
-threading.Thread(target=check_update, daemon=True).start()
+
 def bye(*_):   # tắt app = không để gì chạy ngầm: dừng luôn các câu AI đang trả lời dở (như bấm nút Dừng)
     # ponytail: câu vừa gửi chưa kịp ghi .pid thì lọt, vẫn tự hết sau tối đa 8 phút
     d = os.path.join(CONF, 'ask')
@@ -1229,27 +2376,29 @@ def bye(*_):   # tắt app = không để gì chạy ngầm: dừng luôn các c
     os._exit(0)
 
 
-srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
-URL = 'http://127.0.0.1:%d%s' % (srv.server_address[1], B)
-if sys.stdout: print(URL, flush=True)
-if sys.argv[2:] == ['app']:
-    # chạy dưới Graylog.app: sống cùng app, app thoát (stdin đóng) thì thoát theo
-    import threading
-    import signal
-    signal.signal(signal.SIGTERM, bye)   # Graylog.app gửi SIGTERM lúc thoát
-    threading.Thread(target=lambda: (sys.stdin.read(), bye()), daemon=True).start()
-    srv.serve_forever()
-elif sys.argv[2:] == ['browser']:
-    # không có app native (Windows): mở một cửa sổ Edge/Chrome dạng app, đóng cửa sổ thì thoát
-    import threading, webbrowser
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    pf = [os.environ.get(k, '') for k in ('ProgramFiles(x86)', 'ProgramFiles', 'LOCALAPPDATA')]
-    exe = next((p for p in [os.path.join(d, r) for r in (r'Microsoft\Edge\Application\msedge.exe', r'Google\Chrome\Application\chrome.exe') for d in pf if d]
-                + ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'] if os.path.exists(p)), None)
-    if exe:   # profile riêng để tiến trình này sống đúng bằng cửa sổ
-        subprocess.call([exe, '--app=' + URL, '--user-data-dir=' + os.path.join(CONF, 'browser-profile'), '--window-size=900,720',
-                         '--no-first-run', '--no-default-browser-check', '--disable-background-mode'], stderr=subprocess.DEVNULL)
-        bye()
-    else:   # ponytail: không tìm thấy Edge/Chrome -> trình duyệt mặc định, server chạy tới khi tắt tiến trình
-        webbrowser.open(URL)
-        while True: time.sleep(3600)
+if __name__ == '__main__':
+    threading.Thread(target=check_update, daemon=True).start()
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
+    URL = 'http://127.0.0.1:%d%s' % (srv.server_address[1], B)
+    if sys.stdout: print(URL, flush=True)
+    if sys.argv[2:] == ['app']:
+        # chạy dưới Graylog.app: sống cùng app, app thoát (stdin đóng) thì thoát theo
+        import threading
+        import signal
+        signal.signal(signal.SIGTERM, bye)   # Graylog.app gửi SIGTERM lúc thoát
+        threading.Thread(target=lambda: (sys.stdin.read(), bye()), daemon=True).start()
+        srv.serve_forever()
+    elif sys.argv[2:] == ['browser']:
+        # không có app native (Windows): mở một cửa sổ Edge/Chrome dạng app, đóng cửa sổ thì thoát
+        import threading, webbrowser
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        pf = [os.environ.get(k, '') for k in ('ProgramFiles(x86)', 'ProgramFiles', 'LOCALAPPDATA')]
+        exe = next((p for p in [os.path.join(d, r) for r in (r'Microsoft\Edge\Application\msedge.exe', r'Google\Chrome\Application\chrome.exe') for d in pf if d]
+                    + ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'] if os.path.exists(p)), None)
+        if exe:   # profile riêng để tiến trình này sống đúng bằng cửa sổ
+            subprocess.call([exe, '--app=' + URL, '--user-data-dir=' + os.path.join(CONF, 'browser-profile'), '--window-size=900,720',
+                             '--no-first-run', '--no-default-browser-check', '--disable-background-mode'], stderr=subprocess.DEVNULL)
+            bye()
+        else:   # ponytail: không tìm thấy Edge/Chrome -> trình duyệt mặc định, server chạy tới khi tắt tiến trình
+            webbrowser.open(URL)
+            while True: time.sleep(3600)

@@ -1,0 +1,282 @@
+"""Regression tests for process lookup. Offline, no account or running app needed."""
+import importlib.util
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from urllib.parse import urlencode
+
+
+def load(name):
+    path = Path(__file__).parent / 'graylog_app' / (name + '.py')
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ui, cli = load('gl-ui'), load('gl')
+ui.CONF = tempfile.mkdtemp()   # không đọc / ghi ~/.config/gl thật khi chạy test
+RID = 'order.1:request-abc'
+TRACE = 'a0b1c2d3e4f56789'
+
+
+def response(rows, total=None):
+    return 0, json.dumps(dict(messages=rows, total_results=len(rows) if total is None else total))
+
+
+def row(sv='bus', msg='api', **fields):
+    m = dict(application=sv, timestamp='2026-12-19T03:24:04.240Z', message=msg, trace_id=RID, level=6)
+    m.update(fields)
+    return dict(message=m)
+
+
+def main(**fields):
+    attrs = dict(api_url='https://pos.test/api/pos/submit', api_method='POST', api_status='SUCCESS', duration_ms=1240)
+    attrs.update(fields)
+    return row(**attrs)
+
+
+def data(html):
+    return json.loads(html.split('<script>const D=')[1].split('</script>')[0])
+
+
+class ProcessTests(unittest.TestCase):
+    def setUp(self):
+        mocks = patch.multiple(ui, get_streams=lambda *a, **kw: [('POS','s1')], partners=lambda: [('demo','x')],
+                               usage=lambda *a: {}, searches=lambda *a: [])
+        mocks.start()
+        self.addCleanup(mocks.stop)
+
+    def render(self, rows):
+        with patch.object(ui, 'gl', return_value=response(rows)):
+            return data(ui.search_page('demo','','','','1 giờ',''))['T'][0]
+
+    def test_http_status_requires_explicit_evidence(self):
+        for fields in ({}, {'http_status': 'SUCCESS'}, {'http_status_code': 600}):
+            t = self.render([main(**fields)])
+            self.assertEqual(t['st'], 'SUCCESS')
+            self.assertEqual(t['logs'][0]['http'], '')
+        for key in ('http_status','http_status_code','http_response_code'):
+            t = self.render([main(api_status='BUSINESS_ERROR', **{key: 200})])
+            self.assertEqual(t['logs'][0]['http'], '200')
+            self.assertEqual(t['st'], 'BUSINESS_ERROR')
+            self.assertEqual(t['logs'][0]['lv'], 'e')
+
+    def test_http_error_without_duration(self):
+        t = self.render([row(url_path='/api/pos/product/search', http_status_code='503')])
+        self.assertEqual(t['logs'][0]['http'], '503')
+        self.assertEqual(t['logs'][0]['lv'], 'e')
+        self.assertTrue(t['logs'][0]['root'])
+        self.assertIsNone(t['logs'][0]['ms'])
+        self.assertEqual(t['st'], '')
+
+    def test_id_sources(self):
+        self.assertEqual(ui.trace_keys({'message':'{"trace_id":"abc","headers":{"x-requestid":"REQ-22"}}'},None), ['REQ-22','abc'])
+        self.assertEqual(ui.trace_keys({'trace_id':'abc','traceId':TRACE}, {'Headers':'[x-requestid:"REQ-22"]'}), ['REQ-22','abc',TRACE])
+        self.assertEqual(ui.trace_keys({'message':'order: '+RID},None), [])
+        self.assertEqual(ui.trace_key('a" OR *'),'')
+
+    def test_process_http_and_bridge(self):
+        # Trigger the real /ask handler, with an in-memory HTTP request.
+        page = ui.H.__new__(ui.H)
+        page.path = ui.B+'/ask'
+        raw = urlencode(dict(name='demo',sid='s1',app='bus',act='process',q=RID,tm='1 giờ')).encode()
+        page.headers, page.rfile = {'Content-Length':len(raw)}, io.BytesIO(raw)
+        page.page = lambda body, code=200: data(body)
+        responses = [response([main(traceId=TRACE),row('other',msg=RID,trace_id='different')]),
+                     response([row('pricing',trace_id='',traceId=TRACE),main(traceId=TRACE)])]
+        with patch.object(ui,'gl',side_effect=responses) as client:
+            result = page.do_POST()
+        self.assertEqual(result['process'],RID)
+        self.assertEqual(len(result['T']),1)
+        self.assertEqual({x['sv'] for x in result['T'][0]['logs']},{'bus','pricing'})
+        self.assertEqual(len(result['T'][0]['logs']),2)
+        for call in client.call_args_list:
+            self.assertEqual(call.args[:4],('_search','demo','',''))
+        self.assertIn('traceId:"'+TRACE+'"',client.call_args.args[5])
+
+    def test_no_join_on_shared_tracing_id(self):
+        with patch.object(ui,'gl',side_effect=[response([main(traceId=TRACE)]),
+                response([main(trace_id='second',traceId=TRACE)])]):
+            rows,issue=ui.process_search('demo','1 giờ',RID)
+        self.assertEqual(len(rows),1)
+        self.assertIn('traceId',issue)
+
+    def test_pos_context_path(self):
+        t=self.render([main(api_url='http://demo:8080/erp-pos-bus-service/api/pos/store/search',duration_ms=13)])
+        self.assertEqual((t['kind'],t['dur']),('ok','13 ms'))
+
+    def test_paging(self):
+        pages = [response([row(msg=str(i)) for i in range(500)],501),response([main()],501)]
+        with patch.object(ui,'gl',side_effect=pages) as client:
+            rows,issue=ui.process_search('demo','1 giờ',RID)
+        self.assertEqual((len(rows),issue),(501,''))
+        a,b = client.call_args_list
+        self.assertEqual(a.args[4],b.args[4])
+        self.assertEqual(b.args[-1],'500')
+
+    def test_partial_page(self):
+        for page in [(1,'timeout'),(0,'garbage'),response([],2),response([main()],3)]:
+            with patch.object(ui,'gl',side_effect=[response([main()],2),page]):
+                t = data(ui.search_page('demo','','','','1 giờ',RID,RID))['T'][0]
+            self.assertFalse(t['full'])
+            self.assertTrue(t['issue'])
+            self.assertEqual(t['kind'],'unk')
+
+    def test_expansion_not_proven(self):
+        for page in [(1,'timeout'),response([main()],501),response([])]:
+            def mock(*args): return response([main()]) if args[-1]=='sku' else page
+            with patch.object(ui,'gl',side_effect=mock):
+                t=data(ui.search_page('demo','','','','1 giờ','sku'))['T'][0]
+            self.assertEqual((t['full'],t['kind']),(False,'unk'))
+
+    def test_root_and_timing(self):
+        t=self.render([main(api_status='ERROR',call_seq='2'),row('pricing',api_url='/pricing',api_status='SUCCESS',
+                     call_seq='9',duration_ms='690'), row('worker',msg='later',timestamp='2026-12-19T03:24:09.240Z')])
+        self.assertEqual((t['kind'],t['dur']),('bad','1240 ms'))
+        self.assertEqual(t['path'],'POST /api/pos/submit')
+
+    def test_missing_or_ambiguous_root(self):
+        t=self.render([row(api_url='http://child/get',duration_ms='..',api_status='SUCCESS')])
+        self.assertEqual(t['kind'],'unk')
+        self.assertIsNone(t['logs'][0]['ms'])
+        self.assertEqual(self.render([main(),main(call_seq=2)])['kind'],'unk')
+        self.assertEqual(self.render([main(parentSpanId='p')])['kind'],'unk')
+
+    def test_dedup_and_related_id(self):
+        t=self.render([main(traceId=TRACE),main(traceId=TRACE),row('other',trace_id=TRACE),row('worker',trace_id=TRACE)])
+        self.assertEqual(len(t['logs']),3)
+
+    def test_nested_log_formats(self):
+        samples = [
+            {'payload':json.dumps({'trace_id':RID})},
+            {'payload':{'message':'Processing requestId='+RID+', done'}},
+            {'payload':json.dumps({'message':'Received '+json.dumps({'requestId':RID})})},
+            {'requestHeader':{'X-Requestid':[RID]}},
+            {'requestHeader':{'X-REQUEST-ID':RID}}
+        ]
+        for item in samples:
+            self.assertEqual(ui.trace_keys({'message':json.dumps(item)},None), [RID])
+        for item in [{'payload':{'message':'orderId='+RID}}, {'payload':{'message':'requestId=1 requestId=2'}},
+                     {'requestHeader':{'X-Requestid':['1','2']}}, {'payload':{'message':'notRequestId='+RID}}]:
+            self.assertEqual(ui.trace_keys({'message':json.dumps(item)},None), [])
+
+    def test_http_header_request_id(self):
+        for sep in ('\r\n', '\n', r'\r\n'):
+            text=sep.join(['Received POST /rules HTTP/1.1','X-Requestid: '+RID,'','{"requestId":"unrelated"}'])
+            self.assertEqual(ui.trace_keys({'message':text},None),[RID])
+            self.assertEqual(ui.trace_keys({'message':text,'traceId':TRACE},None),[RID,TRACE])
+            self.assertEqual(ui.trace_keys({'message':text,'trace_id':'other'},None),['other'])
+            self.assertEqual(ui.trace_keys({'message':text.replace('X-Requestid:', 'Host:')},None),[])
+            duplicate=text.replace('X-Requestid:', 'X-REQUEST-ID: unrelated'+sep+'X-Requestid:')
+            self.assertEqual(ui.trace_keys({'message':duplicate},None),[])
+        self.assertEqual(ui.trace_keys({'message':'Received '+json.dumps({'requestId':RID})},None),[RID])
+
+        self.assertEqual(ui.trace_keys({'message':'Received POST / HTTP/1.1\r\n\r\nX-Requestid: other'},None),[])
+        self.assertEqual(ui.trace_keys({'message':'Received POST / HTTP/1.1\nX-Requestid: invalid value'},None),[])
+
+    def test_pricing_http_join(self):
+        def pricing(key):
+            return row('pricing',msg='Received POST /rules HTTP/1.1\r\nX-Request-Id: '+key+'\r\n\r\nrequestId=other',
+                       trace_id='',traceId=TRACE)
+        with patch.object(ui,'gl',side_effect=[response([main(traceId=TRACE)]),
+                                              response([pricing(RID),pricing('second')])]):
+            rows,issue=ui.process_search('demo','1 giờ',RID)
+        self.assertEqual([r['message']['application'] for r in rows],['bus','pricing'])
+        self.assertIn('traceId',issue)
+
+    def test_partial_process_interval(self):
+        def call(step,time,ms,status='SUCCESS'):
+            return row(api_url='https://child/test',call_seq=step,api_status=status,duration_ms=ms,
+                       timestamp='2026-12-19T03:58:'+time+'Z')
+        rows=[call(1,'50.971',38),call(7,'52.276',11,'BUSINESS_ERROR'),
+              call(8,'52.372',87),call(9,'52.400',12)]
+        t=self.render(rows)
+        self.assertEqual((t['kind'],t['st'],t['dur']),('unk','','Khoảng quan sát ≈ 1467 ms'))
+        self.assertNotIn('child',t['path'])
+        self.assertFalse(any(x.get('root') for x in t['logs']))
+        root=main(api_url='/api/pos/product/search',timestamp='2026-12-19T03:58:52.510Z',duration_ms=1620)
+        complete=self.render(rows+[root])
+        self.assertEqual((complete['kind'],complete['dur']),('ok','1620 ms'))
+
+    def test_stats_across_queries(self):
+        first=main(traceId=TRACE,_id='doc-1')
+        second=row('som',msg=json.dumps({'payload':{'message':'requestId='+TRACE}}),trace_id='',_id='doc-2')
+        copy=row(**dict(second['message'],_id='doc-3'))
+        other=row('other',msg=TRACE,trace_id='unrelated',_id='doc-4')
+        for item in (first,second,copy,other):item['index']='demo_0'
+        with patch.object(ui,'gl',side_effect=[response([first]),response([first,second,copy,other])]):
+            d=data(ui.search_page('demo','','','','1 giờ',RID,RID))
+        stats=d['stats']
+        self.assertEqual((stats['read'],stats['linked'],stats['duplicates'],stats['visible']),(4,3,1,2))
+        self.assertEqual([x['lk'] for x in stats['unmatched']],['demo_0/doc-4'])
+        self.assertFalse(d['T'][0]['full'])
+
+    def http(self, path, **args):
+        h=ui.H.__new__(ui.H)
+        h.path=ui.B+'/'+path
+        raw=urlencode(dict(name='demo',**args)).encode()
+        h.headers,h.rfile={'Content-Length':len(raw)},io.BytesIO(raw)
+        h.json_reply=lambda obj,status=200:(status,obj)
+        return h.do_POST()
+
+    def test_record_and_link(self):
+        original={'message':{'fields':{'store_id':9007199254740993,'threadName':'worker','message':'raw'}}}
+        with patch.object(ui,'gl',return_value=(0,json.dumps(original))) as client:
+            status,d=self.http('record',ref='test_1/log-id')
+            self.assertEqual(status,200)
+            self.assertEqual(d['count'],3)
+            self.assertIn('9007199254740993',d['raw'])
+            client.assert_called_once_with('_msg','demo','test_1','log-id')
+        with patch('webbrowser.open_new_tab',return_value=True) as opener:
+            self.assertEqual(self.http('open-record',ref='test_1/log-id')[0],200)
+            opener.assert_called_once_with('http://x/messages/test_1/log-id')
+            self.assertEqual(self.http('open-record',ref='../x')[0],400)
+            self.assertEqual(opener.call_count,1)
+
+    def test_nearby_thread_and_timestamp(self):
+        m=main(threadName='worker-4',source='node-1')['message']
+        unrelated=row(threadName='worker-42',source='node-1')
+        with patch.object(ui,'gl',return_value=response([dict(message=m),unrelated],6)) as client:
+            d=ui.nearby_logs('demo',m,'thread',5,0)
+        self.assertEqual(len(d['rows']),1)
+        self.assertEqual(d['next'],2)
+        self.assertEqual(client.call_args.args[4],'2026-12-19T03:23:59.240Z~2026-12-19T03:24:09.240Z')
+        self.assertIn('threadName:"worker-4"',client.call_args.args[5])
+        self.assertIn('source:"node-1"',client.call_args.args[5])
+        self.assertIn('error',ui.nearby_logs('demo',main()['message'],'thread',30,0))
+
+    def test_context_validations(self):
+        with patch.object(ui,'gl') as client:
+            for args in [('all',300,0),('unsafe',5,0),('thread',60,-1)]:
+                self.assertEqual(self.http('nearby',ref='demo/log-1',scope=args[0],seconds=args[1],offset=args[2])[0],400)
+            client.assert_not_called()
+
+    def test_html_in_log_cannot_break_page(self):
+        # Trang lỗi HTML bị cắt: "<!--" rồi "<script" không có thẻ đóng làm trình duyệt nuốt luôn </script> của trang.
+        bad = '<html><!--[if lt IE 9]><script src="a.js">'
+        with patch.object(ui, 'gl', return_value=response([row(msg=bad)])):
+            page = ui.search_page('demo','','','','1 giờ','')
+        payload = page.split('<script>const D=')[1].split('</script>')[0]
+        self.assertNotIn('<', payload)
+        self.assertEqual(json.loads(payload)['T'][0]['logs'][0]['m'], bad)
+
+    def test_summary_names_the_api(self):
+        template = '== INFO API ==\nTrace ID: t1\nStep: 2\nURL: POST http://bus/api/pos/submit\nDescription: Tạo đơn\nStatus: SUCCESS\n====='
+        self.assertEqual(ui.row_summary(row(msg=template))['title'], 'Tạo đơn')
+        self.assertEqual(ui.row_summary(main(api_description='Tìm hàng'))['title'], 'Tìm hàng')
+        self.assertEqual(ui.row_summary(row(msg='plain text'))['title'], 'plain text')
+
+    def test_search_fields(self):
+        with patch.object(cli,'api',return_value=b'{}') as api, patch.object(cli.sys,'stdout',io.TextIOWrapper(io.BytesIO())):
+            cli.main(['_search','demo','','','3600','"abc"','500'])
+        params=dict(api.call_args.args[2])
+        self.assertEqual(params['offset'],'500')
+        self.assertTrue({'traceId','trace_id','spanId','duration_ms','api_status'}<=set(params['fields'].split(',')))
+
+
+if __name__=='__main__':
+    unittest.main()

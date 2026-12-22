@@ -490,7 +490,14 @@ def main(a):
         p = [('query', q)]
         if '~' in tm: ep = 'absolute'; p += [('from', tm.split('~')[0]), ('to', tm.split('~')[1])]
         else: ep = 'relative'; p += [('range', tm)]
-        p += [('limit', '500'), ('sort', 'timestamp:desc'), ('fields', 'timestamp,source,message,trace_id,level,application,exceptionClass,exceptionMessage')]
+        if len(a) > 6:
+            if not re.fullmatch(r'[0-9]{1,4}', a[6]): return 1
+            p.append(('offset', a[6]))
+        fields = ('timestamp,source,message,trace_id,traceId,spanId,parentSpanId,span_id,parent_span_id,span_kind,is_root,'
+                  'x_request_id,x_requestid,request_id,requestId,threadName,thread_name,loggerName,'
+                  'sourceClassName,sourceMethodName,store_id,username,call_seq,cluster,http_status,http_status_code,http_response_code,api_url,url_path,api_method,api_status,duration_ms,api_description,'
+                  'api_exception,api_exception_message,level,application,service_name,exceptionClass,exceptionMessage')
+        p += [('limit', '500'), ('sort', 'timestamp:desc'), ('fields', fields)]
         if sid: p += [('filter', 'streams:(%s)' % sid.replace(',', ' OR '))]
         sys.stdout.buffer.write(api(name, '/api/search/universal/' + ep, p)); sys.stdout.flush()
     elif c == '_agg':   # _agg <name> <stream id,…|""> <application|""> <số giây | từ~đến UTC> [query] -> JSON đếm log API theo status / api; Graylog tự đếm nên không dính giới hạn 500

@@ -9,37 +9,86 @@ final class Hand: NSButton {   // nút có con trỏ bàn tay khi rê chuột v�
 }
 
 // Một cửa sổ = một dải tab tự vẽ ở trên cùng + trang của tab đang chọn. Mỗi tab là một WKWebView riêng, tên tab = tên đối tác đang mở trong tab đó.
-final class Win: NSObject {
-    let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 720),
+final class WorkTab: WKWebView {
+    weak var sourceLog: WorkTab?
+    var loadingLabel = "Đối tác"
+    private var progressObservation: NSKeyValueObservation?
+
+    func showPendingAnalysis() {
+        let spinner = NSProgressIndicator()
+        spinner.style = .spinning
+        spinner.startAnimation(nil)
+        let label = NSTextField(labelWithString: "Đang mở hội thoại AI… Bạn có thể chuyển sang tab log.")
+        label.textColor = .secondaryLabelColor
+        let status = NSStackView(views: [spinner, label])
+        status.orientation = .vertical
+        status.spacing = 12
+        status.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(status)
+        NSLayoutConstraint.activate([
+            status.centerXAnchor.constraint(equalTo: centerXAnchor),
+            status.centerYAnchor.constraint(equalTo: centerYAnchor)])
+        progressObservation = observe(\.isLoading) { [weak status] web, _ in
+            if !web.isLoading { status?.removeFromSuperview() }
+        }
+    }
+}
+
+final class Win: NSObject, NSWindowDelegate {
+    let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 850),
                      styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-    let bar = NSStackView(), holder = NSView()
-    var webs: [WKWebView] = [], obs: [NSKeyValueObservation] = [], sel = 0
+    let bar = NSStackView(), holder = NSView(), strip = NSScrollView()
+    var webs: [WorkTab] = [], obs: [NSKeyValueObservation] = [], sel = 0
     unowned let app: AppDelegate
 
     init(_ app: AppDelegate) {
         self.app = app
         super.init()
-        w.title = "Graylog"; w.isReleasedWhenClosed = false; w.tabbingMode = .disallowed
+        w.title = "Graylog"; w.isReleasedWhenClosed = false; w.tabbingMode = .disallowed; w.delegate = self
+        w.minSize = NSSize(width: 760, height: 610)
         w.setFrameAutosaveName("main")
         let root = NSView()
         bar.orientation = .horizontal; bar.spacing = 6; bar.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
-        for v in [bar, holder] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
+        strip.drawsBackground = false
+        strip.documentView = bar
+        bar.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            bar.topAnchor.constraint(equalTo: root.topAnchor), bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor), bar.heightAnchor.constraint(equalToConstant: 40),
-            holder.topAnchor.constraint(equalTo: bar.bottomAnchor), holder.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            bar.leadingAnchor.constraint(equalTo: strip.contentView.leadingAnchor),
+            bar.topAnchor.constraint(equalTo: strip.contentView.topAnchor),
+            bar.heightAnchor.constraint(equalToConstant: 40)])
+        for v in [strip, holder] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
+        NSLayoutConstraint.activate([
+            strip.topAnchor.constraint(equalTo: root.topAnchor), strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            strip.trailingAnchor.constraint(equalTo: root.trailingAnchor), strip.heightAnchor.constraint(equalToConstant: 40),
+            holder.topAnchor.constraint(equalTo: strip.bottomAnchor), holder.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             holder.leadingAnchor.constraint(equalTo: root.leadingAnchor), holder.trailingAnchor.constraint(equalTo: root.trailingAnchor)])
         w.contentView = root
     }
 
-    func add(_ url: URL) {
-        let web = WKWebView(frame: .zero)
-        web.uiDelegate = app
-        web.load(URLRequest(url: url))
-        webs.append(web)
-        obs.append(web.observe(\.title) { [weak self] _, _ in self?.draw() })
-        select(webs.count - 1)
+    // Đóng cửa sổ: bỏ khỏi danh sách để các trang của nó được giải phóng (trước đây nằm lại tới lần mở cửa sổ kế tiếp).
+    // Lùi một nhịp vì AppKit còn đang gọi vào chính đối tượng này.
+    func windowWillClose(_ n: Notification) {
+        DispatchQueue.main.async { self.app.windows.removeAll { $0 === self } }
     }
+
+    func add(_ url: URL) {
+        let config = WKWebViewConfiguration()
+        config.userContentController.addScriptMessageHandler(app, contentWorld: .page, name: "focusLog")
+        insert(config, at: webs.count).load(URLRequest(url: url))
+    }
+
+    func insert(_ config: WKWebViewConfiguration, at index: Int, source: WorkTab? = nil) -> WorkTab {
+        let web = WorkTab(frame: .zero, configuration: config)
+        web.uiDelegate = app
+        web.sourceLog = source
+        if source != nil { web.showPendingAnalysis() }
+        web.loadingLabel = source == nil ? "Log · Đang mở…" : "AI · Đang mở…"
+        webs.insert(web, at: index)
+        obs.insert(web.observe(\.title) { [weak self] _, _ in self?.draw() }, at: index)
+        select(index)
+        return web
+    }
+
     func select(_ i: Int) {
         sel = i
         holder.subviews.forEach { $0.removeFromSuperview() }
@@ -49,17 +98,20 @@ final class Win: NSObject {
     }
     func close(_ i: Int) {
         if webs.count < 2 { w.performClose(nil); return }
+        let source = i == sel ? webs[i].sourceLog : nil
         webs.remove(at: i).removeFromSuperview(); obs.remove(at: i)
-        select(i < sel ? sel - 1 : min(sel, webs.count - 1))
+        select(webs.firstIndex(where: { $0 === source }) ?? (i < sel ? sel - 1 : min(sel, webs.count - 1)))
     }
     @objc func pick(_ b: NSButton) { select(b.tag) }
     @objc func shut(_ b: NSButton) { close(b.tag) }
     @objc func plus(_ b: NSButton) { app.newTab(b) }
 
     func draw() {   // vẽ lại cả dải tab mỗi khi đổi tab / đổi tên trang; vài tab nên không cần tối ưu
-        func name(_ v: WKWebView) -> String {   // "Graylog — <đối tác>" -> "<đối tác>"
-            let t = (v.title ?? "").replacingOccurrences(of: "^Graylog( AI)? — ", with: "", options: .regularExpression)
-            return t.isEmpty || t == "Graylog" ? "Đối tác" : t
+        func name(_ v: WorkTab) -> String {
+            guard let t = v.title, !t.isEmpty else { return v.loadingLabel }
+            if t.hasPrefix("Graylog AI — ") { return "AI · " + t.dropFirst("Graylog AI — ".count) }
+            if t.hasPrefix("Graylog — ") { return "Log · " + t.dropFirst("Graylog — ".count) }
+            return t == "Graylog" ? "Đối tác" : t
         }
         func button(_ title: String, _ size: CGFloat, _ weight: NSFont.Weight, _ color: NSColor, _ action: Selector, _ tag: Int) -> NSButton {
             let b = Hand(title: "", target: self, action: action)
@@ -68,6 +120,8 @@ final class Win: NSObject {
             return b
         }
         bar.views.forEach { bar.removeView($0) }
+        let accent = NSColor(srgbRed: 0.04, green: 0.68, blue: 0.59, alpha: 1)
+        var active: NSView?
         for (i, v) in webs.enumerated() {
             let on = i == sel
             let t = button(name(v), 13, on ? .semibold : .regular, on ? .labelColor : .secondaryLabelColor, #selector(pick(_:)), i)
@@ -77,21 +131,25 @@ final class Win: NSObject {
             let chip = NSStackView(views: [t, x])
             chip.spacing = 4; chip.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 9)
             chip.wantsLayer = true; chip.layer?.cornerRadius = 8
-            // màu có độ trong suốt nên dùng được cho cả giao diện sáng lẫn tối
-            chip.layer?.backgroundColor = (on ? NSColor.controlAccentColor.withAlphaComponent(0.28) : NSColor.gray.withAlphaComponent(0.14)).cgColor
-            chip.layer?.borderWidth = on ? 1 : 0; chip.layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.7).cgColor
+            // Giữ độ tương phản của chữ hệ thống ở cả hai giao diện.
+            chip.layer?.backgroundColor = (on ? accent.withAlphaComponent(0.19) : NSColor.gray.withAlphaComponent(0.14)).cgColor
+            chip.layer?.borderWidth = on ? 1 : 0; chip.layer?.borderColor = accent.withAlphaComponent(0.78).cgColor
             chip.heightAnchor.constraint(equalToConstant: 28).isActive = true
             chip.setHuggingPriority(.required, for: .horizontal); t.setContentHuggingPriority(.required, for: .horizontal)   // tab rộng vừa tên, không giãn hết thanh
+            t.toolTip = name(v)
+            if on { active = chip }
             bar.addView(chip, in: .leading)
         }
         let p = button("＋ Mở thêm đối tác", 13, .regular, .secondaryLabelColor, #selector(plus(_:)), 0); p.toolTip = "Mở tab mới để xem đối tác khác song song (⌘T)"   // ghi chữ rõ: người mới không biết phím ⌘T
         p.setContentHuggingPriority(.required, for: .horizontal)
         bar.addView(p, in: .leading)
+        bar.superview?.layoutSubtreeIfNeeded()
+        if let active = active { bar.scrollToVisible(active.frame.insetBy(dx: -6, dy: 0)) }
         w.title = webs.isEmpty ? "Graylog" : name(webs[sel])
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, UNUserNotificationCenterDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
     let bin = NSHomeDirectory() + "/.local/bin"
     var server: Process?
     var url: URL?
@@ -129,7 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, UNUserNo
             n.w.setFrameTopLeftPoint(NSPoint(x: last.w.frame.minX + 28, y: last.w.frame.maxY - 28))
         } else if !n.w.setFrameUsingName("main") { n.w.center() }
         n.add(url)
-        windows = windows.filter { $0.w.isVisible } + [n]
+        windows.append(n)   // không lọc theo isVisible: cửa sổ đang thu nhỏ xuống Dock cũng báo isVisible = false
         n.w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -173,8 +231,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, UNUserNo
     }
 
     // Bấm icon trên Dock: quay lại cửa sổ đang có; chỉ tạo mới khi đã đóng hết.
+    // Cửa sổ đang thu nhỏ không tính là "visible": trả true để AppKit tự bung nó lên, không mở thêm cửa sổ trống.
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows { newWindow(nil) }
+        if windows.isEmpty { newWindow(nil) }
         return true
     }
     func applicationDockMenu(_ s: NSApplication) -> NSMenu? {
@@ -213,6 +272,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, UNUserNo
             text = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
             note(f, raw.contains("<!--fail-->") ? "AI không trả lời được" : "AI đã trả lời xong", text)
         }
+    }
+
+    // WebKit gửi nguyên form POST đến tab mới. Không tự load lại request ở đây.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard action.targetFrame == nil, action.sourceFrame.isMainFrame,
+              let base = url, let target = action.request.url,
+              target.scheme == base.scheme, target.host == base.host, target.port == base.port,
+              target.path == base.path + "/ask" || target.path.hasPrefix(base.path + "/c/"),
+              let win = windows.first(where: { $0.webs.contains(where: { $0 === webView }) }),
+              let index = win.webs.firstIndex(where: { $0 === webView }) else { return nil }
+        let fromChat = webView.url?.path.hasPrefix(base.path + "/c/") == true
+        return win.insert(configuration, at: index + 1, source: fromChat ? nil : win.webs[index])
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.name == "focusLog", message.frameInfo.isMainFrame,
+              let chat = message.webView as? WorkTab, let source = chat.sourceLog,
+              let win = windows.first(where: { $0.webs.contains(chat) }),
+              let index = win.webs.firstIndex(where: { $0 === source }) else {
+            replyHandler(false, nil)
+            return
+        }
+        if message.body as? String == "select" { win.select(index) }
+        replyHandler(true, nil)
     }
 
     // confirm()/alert() của trang (vd: hỏi lại khi Xoá)
