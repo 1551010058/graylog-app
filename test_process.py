@@ -2,6 +2,7 @@
 import importlib.util
 import io
 import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -299,6 +300,77 @@ class ProcessTests(unittest.TestCase):
         for r in rows: r['index'] = 'erp_1'
         self.assertEqual([x['ti'] for x in self.render(rows)['logs']], ['một', 'hai', 'ba'])
         self.assertEqual(ui.received('erp_1/khong-phai-uuid'), 0)
+
+    def test_process_widens(self):
+        asked = []
+        def gl(*a):
+            asked.append(a[4])
+            t0, t1 = (ui.datetime.datetime.fromisoformat(x.replace('Z', '+00:00')) for x in a[4].split('~'))
+            return response([main()] if t1 - t0 > ui.datetime.timedelta(days=29) else [])
+        def page(tm, **k):
+            asked.clear()
+            with patch.object(ui, 'gl', gl): out = ui.search_page('demo', '', '', '', tm, RID, RID, **k)
+            return json.loads(re.search(r'const D=(.*?)</script>', out, re.S)[1])
+        d = page('1 giờ')
+        self.assertEqual((d['wide'], len(d['T']), len(asked)), (True, 1, 2))
+        d = page('2026-12-01T00:00~2026-12-02T00:00')   # khoảng tự chọn thì không tự nới
+        self.assertEqual((d['wide'], len(d['T']), len(asked)), (False, 0, 1))
+        self.assertFalse(page('1 giờ', scoped=True)['wide'])
+
+    def test_logs_for_ai(self):
+        secret = 'Bearer abc.def-123456'
+        for raw, want in (('{"phone":"0912345678","id":"012345678901"}', '{"phone":"[PHONE]","id":"[VN_ID]"}'), ('gọi +84 912 345 678 nhé', 'gọi [PHONE] nhé'),
+                          ('[authorization:"%s", host:"demo"]' % secret, '[authorization:"[REDACTED]", host:"demo"]'), ('{\\"accessToken\\":\\"xyz98765\\"}', '{\\"accessToken\\":\\"[REDACTED]\\"}'),
+                          ('a.b@demo.vn', '[EMAIL]'), ('"token":null', '"token":null')):
+            self.assertEqual(ui.masked(raw), want)
+        # mã, số tiền, trace ID giữ nguyên
+        for keep in ('trace 0912345678abcdef0912345678abcdef', '01234567-0912-4345-8678-012345678901', 'QT-DEMO-2612-00005 51970000', '2026-12-23T10:36:02.335Z'):
+            self.assertEqual(ui.masked(keep), keep)
+        logs = [row(message='ngắn 0912345678', _id='1'), row(message='đầu ' + 'x'*90000 + ' cuối', _id='2')]
+        with patch.object(ui, 'gl', lambda *a: response(logs)):
+            for key in ('0123456789abcdef0123456789abcdef', '01234567-89ab-cdef-0123-456789abcdef'):
+                text = ui.trace_logs('demo', '', '', '1 giờ', 'Tổng quan trace %s: có lỗi gì?' % key)
+                self.assertIn('ngắn [PHONE]', text)
+                self.assertTrue(len(text) < 5000 and 'đầu ' in text and ' cuối' in text)
+            self.assertEqual(ui.trace_logs('demo', '', '', '1 giờ', 'hôm nay có lỗi gì?'), '')
+
+    def test_cost_line(self):
+        c = {'usd': .0843, 'ms': 32353, 'models': ['claude-haiku-4-5-20251001'], 'in': 46, 'write': 25045, 'read': 207730, 'out': 2696}
+        self.assertIn('>Haiku 4.5 · 32 giây · 235.517 token · ≈ 0,084 USD<', ui.cost_line(c))
+        self.assertIn('≈ 0,0050 USD · cả hội thoại ≈ 0,089 USD<', ui.cost_line({**c, 'usd': .005}, .0893))
+        self.assertNotIn('USD', ui.cost_line({**c, 'usd': None}).split('>', 1)[1])
+        self.assertIn('>Opus 5 + llama3 ·', ui.cost_line({**c, 'models': ['claude-opus-5-20260101', 'llama3']}))
+
+    def test_journey_names(self):
+        code = 'QT-DEMO-2612-00005'
+        for q, want in ((code, code), ('"%s"' % code, code), ('trace_id:' + code, ''), ('order-service', ''), ('v2-api', ''), ('0a6a8f42-29ff-48aa-9d0e-123456789012', ''), ('', '')):
+            self.assertEqual(ui.doc_code(q), want)
+        for url, want in (('POST http://10.0.0.8/pos/api/pos/quotation/add-item?x=1', ('Thêm sản phẩm', True)), ('POST /api/pos/quotation/send', ('Gửi báo giá', True)),
+                          ('POST /som/api/quotation/%s/deposit-recalculate' % code, ('Tính lại tiền cọc', True)), ('POST /api/pos/quotation/deposit', ('Đặt cọc', True)),
+                          ('POST /api/pos/quotation/search', ('Tìm báo giá', False)), ("GET /api/orders/123456", ("api/orders", False)),
+                          ('POST /api/pos/quotation/frobnicate', ('quotation/frobnicate', True)), ('POST /api/pos/cart/list-extra-promotions', ('Xem danh sách khuyến mãi', False))):
+            self.assertEqual(ui.step_name(url, code), want, url)
+
+    def test_journey(self):
+        code, asked = 'QT-DEMO-2612-00005', []
+        def api(n, sv, sec, path, tid, status='SUCCESS'):
+            return row(sv, '', _id='j%d' % n, timestamp='2026-12-23T03:00:%02d.000Z' % sec, trace_id=tid, api_url='http://10.0.0.8/%s%s' % (sv, path), api_method='POST',
+                       api_status=status, duration_ms=100, username='u1')
+        rows = [api(1, 'pos', 1, '/api/pos/quotation/create', 'a'*32), api(2, 'pos', 2, '/api/pos/quotation/search', 'b'*32), api(3, 'pos', 3, '/api/pos/quotation/send', 'c'*32),
+                api(4, 'pos', 5, '/api/pos/quotation/send', 'd'*32, 'BUSINESS_ERROR'), api(5, 'som', 9, '/api/quotation/%s/print' % code, 'e'*32)]
+        # request in: mã chỉ có trong lời gọi SOM, API đầu vào của POS lấy ở lượt hỏi thứ hai
+        more = [api(6, 'pos', 10, '/api/pos/quotation/print', 'e'*32), rows[4]]
+        more[0]['message']['duration_ms'] = 3000
+        def gl(*a):
+            asked.append(a)
+            return response(rows if code in a[5] else more)
+        with patch.object(ui, 'gl', gl):
+            j = ui.journey('demo', code, '1 giờ')
+        self.assertEqual([(x['title'], x['main'], x['sv'], x['ms']) for x in j['steps']], [('Tạo báo giá', True, 'pos', 100), ('Tìm báo giá', False, 'pos', 100),
+            ('Gửi báo giá · lần 1', True, 'pos', 100), ('Gửi báo giá · lần 2', True, 'pos', 100), ('In báo giá', True, 'pos', 3000)])
+        self.assertEqual([x['lv'] for x in j['steps']], ['i', 'i', 'i', 'e', 'i'])
+        self.assertEqual((asked[0][2:5], j['total']), (('', '', str(30 * 86400)), 5))   # mọi dịch vụ, luôn 30 ngày
+        self.assertEqual(ui.said({'Response': '{"errorReason":"ngắn","data":{"message":"Đã gửi báo giá"}}'}), 'Đã gửi báo giá')
 
     def test_json_log_title(self):
         hook = lambda **extra: json.dumps({'payload': json.dumps({'message': None, 'extra': extra}), 'type': 'json'})

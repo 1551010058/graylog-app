@@ -3,18 +3,104 @@ let detail=null;
 const traceData=()=>detail?.data||D;
 let indexMode=!D.process && D.T.length>0;
 const inScope=()=>!detail?.data&&(SC.sid.length||SC.app);
+// Hành trình của một mã chứng từ (D.code): mọi request có nhắc tới mã, trên mọi dịch vụ, theo thứ tự thời gian.
+let tripOn=!!D.code, trip=null, tripView='main', tripUser='', tripAt=-1, tripBusy=false;
+$('tripTab').hidden=!D.code;
+async function loadTrip(){
+  if(tripBusy)return;   // tự làm mới 5 giây một lần mà lượt trước chưa xong
+  tripBusy=true;
+  const box=$('tripBody'), first=!trip;
+  if(first)box.innerHTML='<div class=emp>Đang tìm mọi request có mã '+esc(D.code)+'…</div>';
+  let d;
+  try{
+    d=await (await fetch(af.action.replace(/ask$/,'journey'),{method:'POST',body:new URLSearchParams({name:af.elements.namedItem('name').value,code:D.code,tm:af.elements.namedItem('tm').value})})).json();
+  }catch(err){d={error:'Không kết nối được. Thử lại sau.'}}
+  tripBusy=false;
+  if(d.error){if(first)box.innerHTML='<div class=emp>'+esc(d.error)+' <button type=button data-again>Thử lại</button></div>';return}
+  const kept=trip?.steps[tripAt]?.id;
+  trip=d;
+  for(const x of d.steps)prepareTrace(x.t);
+  tripAt=d.steps.findIndex(x=>x.id===kept);
+  if(tripAt<0)tripAt=d.steps.findIndex(x=>x.lv==='e');
+  if(tripAt<0)tripAt=d.steps.findIndex(x=>x.main);
+  if(!d.steps.some(x=>x.main))tripView='all';
+  drawTrip();
+}
+const tripState=x=>x.lv!=='e'?'Thành công':x.st==='BUSINESS_ERROR'?'Bị từ chối':'Lỗi';
+const tripShown=x=>(!tripUser||x.user===tripUser)&&(tripView==='all'||(tripView==='bad'?x.lv==='e':tripView==='slow'?speed(x.ms)==='slow':x.main));
+// Câu kết luận ghép theo mẫu từ các bước, không dùng AI.
+function tripSummary(){
+  const all=trip.steps, main=all.filter(x=>x.main), bad=all.filter(x=>x.lv==='e'), base=x=>x.title.replace(/ · lần \d+$/,'');
+  if(!bad.length){
+    const top=main.reduce((a,x)=>!a||x.ms>a.ms?x:a,null);
+    return 'Không có bước nào lỗi.'+(top&&speed(top.ms)==='slow'?' Lâu nhất: '+top.title+' '+fmtMs(top.ms)+'.':'');
+  }
+  const names=[...new Set(bad.map(base))], first=bad[0], before=main.filter(x=>x.at<first.at&&x.lv!=='e').at(-1);
+  const failed=bad.filter(x=>x.st!=='BUSINESS_ERROR').length;
+  return [failed&&failed+' lần lỗi',bad.length-failed&&bad.length-failed+' lần bị từ chối'].filter(Boolean).join(', ')+' ở '+names.join(', ')+(before?', sau '+before.title:'')+'.';
+}
+function drawTrip(){
+  if(!trip)return;
+  const all=trip.steps, box=$('tripBody');
+  if(!all.length){box.innerHTML='<div class=emp>Không thấy request nào nhắc tới mã '+esc(trip.code)+' trong '+esc(trip.range)+'.</div>';return}
+  const users=[...new Set(all.map(x=>x.user).filter(Boolean))];
+  if(!users.includes(tripUser))tripUser='';
+  const mine=all.filter(x=>!tripUser||x.user===tripUser), count={main:mine.filter(x=>x.main).length,all:mine.length,bad:mine.filter(x=>x.lv==='e').length,slow:mine.filter(x=>speed(x.ms)==='slow').length};
+  const main=all.filter(x=>x.main), span=main.length?main:all, days=new Set(all.map(x=>day(x.at))).size>1;
+  const when=x=>(days?day(x.at)+' ':'')+clock(x.at).slice(0,8), most=Math.max(1,...mine.filter(tripShown).map(x=>x.ms||0));
+  const list=(key,values)=>[...new Set(values.map(x=>x[key]).filter(Boolean))].slice(0,3).join(', ');
+  let hidden=0, rows='';
+  const gap=()=>{if(hidden)rows+=`<div class=tripGap><i></i><button type=button data-view=all>${tripView==='main'?'Đã ẩn '+hidden+' lượt chỉ xem':'Bỏ qua '+hidden+' lượt'} · hiện</button></div>`;hidden=0};
+  all.forEach((x,i)=>{
+    if(tripUser&&x.user!==tripUser)return;
+    if(!tripShown(x)){hidden++;return}
+    gap();
+    rows+=`<button type=button class="tripStep${x.lv==='e'?' bad':''}${x.main?'':' see'}${i===tripAt?' on':''}" data-at=${i} data-speed="${speed(x.ms)}">
+      <time>${when(x)}</time><i></i><span class=what><b>${esc(x.title)}</b><small>${esc(x.api+' · '+x.sv)}</small>${x.main&&x.note?`<em>${esc(x.note)}</em>`:''}</span>
+      <span class=len><u style="width:${Math.max(1.5,100*(x.ms||0)/most)}%"></u></span><span class=ms>${x.ms==null?'—':fmtMs(x.ms)}</span><span class=end>${x.lv==='e'?'✕':'✓'} ${tripState(x)}</span></button>`;
+  });
+  gap();
+  const top=box.querySelector('.tripList')?.scrollTop||0;
+  box.innerHTML=`<div class=tripMain><div class=tripSay><b>${esc(tripSummary())}</b><span>${esc([trip.code,when(span[0])+' → '+when(span.at(-1)),list('user',span)&&'người '+list('user',span),list('store',span)&&'cửa hàng '+list('store',span),all.length+' lượt gọi, '+main.length+' thao tác',trip.range+', mọi dịch vụ'].filter(Boolean).join(' · '))}</span>${trip.read<trip.total?`<span class=errCount>Mới đọc ${trip.read}/${trip.total} log gần nhất, có thể thiếu phần đầu.</span>`:''}</div>
+    <div class=tripBar>${[['main','Thao tác'],['all','Tất cả'],['bad','Lỗi / từ chối'],['slow','Chậm']].map(([k,t])=>`<button type=button data-view=${k} class="${tripView===k?'on':''}" ${count[k]?'':'disabled'}>${t} ${count[k]}</button>`).join('')}<span></span>${users.length>1?`<select id=tripUser aria-label="Lọc theo người"><option value="">Mọi người</option>${users.map(u=>`<option${u===tripUser?' selected':''}>${esc(u)}</option>`).join('')}</select>`:''}<button type=button data-copytrip>${IC('copy')} Copy</button></div>
+    <div class=tripList${days?' data-days':''}>${rows||'<div class=emp>Không có bước nào khớp bộ lọc.</div>'}</div></div><aside class=tripSide>${tripSide()}</aside>`;
+  box.querySelector('.tripList').scrollTop=top;
+}
+function tripSide(){
+  const x=trip.steps[tripAt];
+  if(!x)return '<div class=emp>Bấm một bước để xem.</div>';
+  const before=trip.steps.slice(0,tripAt).filter(o=>o.main).at(-1), wait=before&&Math.round((x.at-before.at)/1000);
+  const ago=wait==null?'':wait<90?wait+' giây':wait<5400?Math.round(wait/60)+' phút':wait<172800?Math.round(wait/3600)+' giờ':Math.round(wait/86400)+' ngày';
+  return `<h2>${esc(x.title)}</h2><div class=stepStatus><span class="bd ${x.lv==='e'?'bad':'ok'}">${esc(x.st||tripState(x))}</span><span data-speed="${speed(x.ms)}">${fmtMs(x.ms)}</span></div>
+    ${x.note?`<div class="al ${x.lv==='e'?'e':''}"><span>${esc(x.note)}</span></div>`:''}
+    <div class=facts>${[['Lúc',day(x.at)+' '+clock(x.at)],['Dịch vụ',x.sv],['API',x.api],['Người',x.user],['Cửa hàng',x.store],['Trace ID',x.id],['Sau bước',before&&before.title+' · '+ago]].filter(r=>r[1]).map(([k,v])=>`<span>${k}</span><b>${esc(v)}</b>`).join('')}</div>
+    <button type=button class=p data-open>Mở request này →</button><button type=button data-asktrip>${IC('spark')} Hỏi AI về mã này</button>`;
+}
+$('tripBody').onclick=e=>{
+  const b=e.target.closest('button');
+  if(!b)return;
+  if('again' in b.dataset)return loadTrip();
+  if(b.dataset.view){tripView=b.dataset.view;return drawTrip()}
+  if('open' in b.dataset)return openDetail(trip.steps[tripAt].t,true);
+  if('asktrip' in b.dataset)return post('Mã '+trip.code+': đã qua những bước nào, bước nào lỗi hoặc chậm và vì sao?','ai');
+  if('copytrip' in b.dataset)return cp(trip.code+' — '+tripSummary()+'\n'+trip.steps.filter(x=>tripShown(x)).map(x=>[day(x.at)+' '+clock(x.at).slice(0,8),x.title,fmtMs(x.ms),tripState(x),x.user,x.lv==='e'?x.note:''].filter(Boolean).join(' · ')).join('\n'),b);
+  if(b.dataset.at){tripAt=+b.dataset.at;drawTrip();$('tripBody').querySelector('.tripStep.on')?.focus({preventScroll:true})}
+};
+$('tripBody').onchange=e=>{if(e.target.id==='tripUser'){tripUser=e.target.value;drawTrip()}};
 function setIndex(on){
+  const onTrip=tripOn&&!detail;
+  if(onTrip)on=true;
   indexMode=on;
   $('g3').classList.toggle('indexMode',on);
   $('indexBack').hidden=on||cur===ALL||(!D.process&&!D.T.length);
   const showingTrace=!on&&!!cur?.id;
   document.body.classList.toggle('showTrace',showingTrace);
-  $('indexBack').textContent=detail?.logs?'← Tất cả log':D.process?'← Quay lại':'← Kết quả tìm kiếm';
+  $('indexBack').textContent=detail?.logs?'← Tất cả log':tripOn?'← Hành trình '+D.code:D.process?'← Quay lại':'← Kết quả tìm kiếm';
   $('traceActions').hidden=!showingTrace;
   $('logTools').hidden=on||!cur;
   $('requestFilter').hidden=!on;
-  $('resultTotal').hidden=!on;
-  (on?$('resultTabs'):$('logTabs')).append(document.querySelector('.mdt'));
+  $('resultTotal').hidden=!on||onTrip;
+  (onTrip?$('tripTabs'):on?$('resultTabs'):$('logTabs')).append(document.querySelector('.mdt'));
   if(!showingTrace)$('logTabs').append($('indexBack'));
   if(showingTrace){
     const line=document.querySelector('.returnLine');
@@ -27,7 +113,9 @@ function setIndex(on){
   (DSH?toolbar:controls).append($('aiResults'),$('rb'));
   (showingTrace||on?$('extras'):$('logTabs')).append($('tapp'));
   $('rc').hidden=on;
-  $('index').hidden=!on;
+  $('index').hidden=!on||onTrip;
+  $('journey').hidden=!onTrip;
+  $('aiResults').hidden=onTrip;   // tab này có nút hỏi AI riêng, đúng phạm vi của mã
   $('indexTitle').textContent=cur===LOOSE&&!on?'Log không có Trace ID':'Kết quả tìm kiếm';
 }
 function statusClass(t){
@@ -51,7 +139,8 @@ function resultRows(items,total,maxMs){
   const body=items.map(([t,i])=>{
     const ms=durationOf(t), path=t.entry?t.path:(t.svs.length===1?t.svs[0]:t.name);
     const method=path.match(/^(GET|POST|DELETE|PUT|PATCH|HEAD|OPTIONS) /);
-    const api=method?('<span class="verb '+method[1]+'">'+method[1]+'</span> '+hl(path.slice(method[0].length))):hl(path);
+    // Đường dẫn dài thì cắt ở đầu (tên service), giữ đoạn cuối vì đó mới là chỗ phân biệt các API.
+    const api=method?('<span class="verb '+method[1]+'">'+method[1]+'</span> <span class=cutHead><bdi dir=ltr>'+hl(path.slice(method[0].length))+'</bdi></span>'):hl(path);
     return `<div class=traceRow data-row="${i}">
       <time title="Bắt đầu ≈ giờ ghi log trừ thời lượng">${MD?day(t.at)+' ':''}${clock(t.at)}</time>
       <div class=traceName><button type=button data-detail="${i}" title="${esc(path)}">${api}</button>
@@ -141,7 +230,7 @@ function detailHeading(){
   const loading=!!detail?.pending, error=detail?.error;
   const full=!!traceData().process;
   $('detailLabel').textContent=full||loading?'Chi tiết luồng':'Chi tiết request';
-  $('detailStatus').textContent=error||(loading?'Đang tìm trên mọi dịch vụ…':full?'Mọi dịch vụ · '+SC.tm:'');
+  $('detailStatus').textContent=error||(loading?'Đang tìm trên mọi dịch vụ…':full?'Mọi dịch vụ · '+(traceData().wide?'không có trong '+SC.tm+' qua, đã tìm rộng 30 ngày':SC.tm):'');
   $('detailStatus').classList.toggle('failed',!!error);
   $('detailStatus').classList.toggle('loading',loading);
   $('flow').hidden=loading||(!error&&full&&cur.full&&!!cur.entry);
@@ -172,7 +261,7 @@ function closeDetail(){
 addEventListener('popstate',e=>{
   if(detail&&!e.state?.trace)closeDetail();
   else if(!detail&&e.state?.trace){
-    const t=D.T.find(t=>t.id===e.state.trace);
+    const t=D.T.find(t=>t.id===e.state.trace)||trip?.steps.find(x=>x.id===e.state.trace)?.t;
     if(t)openDetail(t,e.state.full,false);
   }
 });
@@ -244,6 +333,12 @@ function emptyState(){
   if($('serr')){
     $('ll').innerHTML='<div class="emp emptyResult"><h3>Chưa tải được dữ liệu</h3><button id=retryFetch>Thử lại</button></div>';
     $('retryFetch').onclick=()=>post(D.q,D.process?'process':'search');
+    return;
+  }
+  if(D.process){
+    $('ll').innerHTML='<div class="emp emptyResult"><h3>Không thấy request nào có ID này</h3>'+esc(D.wide?'Đã tìm 30 ngày qua, trên mọi dịch vụ.':'Đã tìm trên mọi dịch vụ, trong '+SC.tm+'.')+'<p><button class=p id=retryRaw>Tìm log có nhắc tới ID này →</button> <button id=retryRange>Đổi thời gian</button></p></div>';
+    $('retryRaw').onclick=()=>post('"'+D.q+'"','search');
+    $('retryRange').onclick=()=>openp($('tpop'),$('stm'));
     return;
   }
   const valid=/^[A-Za-z0-9._:-]{1,128}$/.test(D.q);

@@ -10,12 +10,17 @@ ui.partners=lambda: [('demo','https://demo.invalid','demo')]
 ui.usage=lambda *a, **kw: {}
 ui.favs=lambda *a: []
 ui.searches=lambda *a: []
-def render(rows, process=''):
+def render(rows, process='', q=''):
     ui.gl=lambda *a: response(rows)
-    return ui.search_page('demo','s1','POS','','1 giờ',process,process)+ui.FIND+ui.VFT
+    return ui.search_page('demo','s1','POS','','1 giờ',process or q,process)+ui.FIND+ui.VFT
 items=[row(timestamp='2026-12-19T03:24:%02d.240Z' % (59-i),
            trace_id=RID if i==30 else 'request-demo-%03d'%i) for i in range(55)]
-print(json.dumps(dict(index=render(items),detail=render([main(),row('pricing')], RID))))
+CODE='QT-DEMO-2612-00005'
+def journey():
+    ui.gl=lambda *a: response([row(timestamp='2026-12-19T03:24:0%d.000Z' % i, trace_id=c*32, _id='j%d' % i, api_method='POST', duration_ms=100, api_status=st,
+        api_url='http://demo.invalid/api/pos/quotation/'+path) for i,c,path,st in ((1,'a','create','SUCCESS'),(2,'b','search','SUCCESS'),(3,'c','add-item','BUSINESS_ERROR'))])
+    return ui.journey('demo', CODE, '1 giờ')
+print(json.dumps(dict(index=render(items),detail=render([main(),row('pricing')], RID),code=render([], q=CODE),journey=journey())))
 `], {cwd:__dirname, maxBuffer: 4*1024*1024}));
 
 (async()=>{
@@ -33,6 +38,10 @@ print(json.dumps(dict(index=render(items),detail=render([main(),row('pricing')],
         requests.push(new URLSearchParams(req.postData()));
         return route.fulfill({contentType:'text/html;charset=utf-8',body:pages.detail});
       }
+      if(req.url()==='http://demo.invalid/code')
+        return route.fulfill({contentType:'text/html;charset=utf-8',body:pages.code});
+      if(req.url().endsWith('/journey'))
+        return route.fulfill({contentType:'application/json',body:JSON.stringify(pages.journey)});
       if(req.url().endsWith('/slow')){
         slow++;
         return route.fulfill({contentType:'application/json',body:JSON.stringify({total:10,errors:[],logs:{},read:2,partial:false,
@@ -81,6 +90,38 @@ print(json.dumps(dict(index=render(items),detail=render([main(),row('pricing')],
     await why.click();
     await point.waitFor();
     assert.equal(slow,1);
+    // Dán lệnh cURL: Enter mở thẳng luồng của ID trong đó; "Tìm nguyên văn" thì tìm như cũ
+    const sent=()=>[requests.at(-1).get('act'),requests.at(-1).get('q')];
+    const curl="curl 'http://demo.invalid/api' -H 'x-request-id: 0123456789abcdef0123456789abcdef'";
+    for(const [press,want] of [['Enter',['process','0123456789abcdef0123456789abcdef']],['raw',['search',curl]]]){
+      await page.goto('http://demo.invalid/results');
+      await page.fill('#sqf input[name=q]',curl);
+      const seen=requests.length;
+      if(press==='raw')await page.click('#idHint [data-raw]');
+      else await page.press('#sqf input[name=q]',press);
+      await page.waitForFunction(()=>!document.querySelector('#idHint')||document.querySelector('#idHint').hidden);
+      for(let n=0;n<40&&requests.length===seen;n++)await page.waitForTimeout(25);
+      assert.deepEqual(sent(),want);
+    }
+    // Hành trình: chỉ có khi tìm bằng mã chứng từ, mở sẵn, chọn bước lỗi đầu tiên; mở request rồi lùi về đúng chỗ
+    await page.goto('http://demo.invalid/results');
+    assert(await page.locator('#tripTab').isHidden());
+    await page.goto('http://demo.invalid/code');
+    const steps=page.locator('.tripStep'), chosen=page.locator('.tripStep.on b');
+    await steps.first().waitFor();
+    assert.deepEqual(await page.locator('.tripStep b').allInnerTexts(),['Tạo báo giá','Thêm sản phẩm']);
+    assert.equal(await page.innerText('.tripSay b'),'1 lần bị từ chối ở Thêm sản phẩm, sau Tạo báo giá.');
+    assert.equal(await chosen.innerText(),'Thêm sản phẩm');
+    await page.click('.tripGap button');
+    assert.equal(await steps.count(),3);
+    await steps.first().click();
+    await page.click('[data-open]');
+    assert(await page.locator('#journey').isHidden());
+    await page.goBack();
+    assert(await page.locator('#journey').isVisible());
+    assert.equal(await chosen.innerText(),'Tạo báo giá');
+    await page.click('[data-md=t]');
+    assert(await page.locator('#journey').isHidden());
     assert.deepEqual(errors,[]);
     console.log('Request navigation OK');
   }finally{await browser.close()}

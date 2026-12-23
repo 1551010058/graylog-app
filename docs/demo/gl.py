@@ -10,6 +10,24 @@ APIS = [('order-service', 'POST', '/api/orders', 'Tạo đơn hàng'), ('order-s
         ('order-service', 'GET', '/api/orders/detail', 'Chi tiết đơn hàng'), ('payment-service', 'POST', '/api/payments/charge', 'Thanh toán'),
         ('payment-service', 'POST', '/api/payments/refund', 'Hoàn tiền'), ('catalog-service', 'GET', '/api/products/price', 'Lấy giá sản phẩm'),
         ('catalog-service', 'GET', '/api/products/stock', 'Kiểm tra tồn kho'), ('notify-service', 'POST', '/api/notify/sms', 'Gửi SMS')]
+# Hành trình của một mã chứng từ: (phút trước, service, đường dẫn, mô tả, ms, trạng thái, câu trả lời, người)
+DOC = 'DH-2612-00048'
+TRIP = [(61, 'order-service', '/api/orders/create', 'Tạo đơn hàng', 88, 'SUCCESS', '', 'thu.nguyen'), (59, 'order-service', '/api/orders/update-customer', 'Cập nhật khách', 241, 'SUCCESS', '', 'thu.nguyen'),
+        (58, 'order-service', '/api/orders/detail', 'Chi tiết đơn', 64, 'SUCCESS', '', 'thu.nguyen'), (57, 'order-service', '/api/orders/add-item', 'Thêm sản phẩm', 312, 'SUCCESS', '', 'thu.nguyen'),
+        (56, 'catalog-service', '/api/orders/list-extra-promotions', 'Khuyến mãi thêm', 143, 'SUCCESS', '', 'thu.nguyen'), (55, 'order-service', '/api/orders/apply-voucher', 'Áp dụng voucher', 97, 'SUCCESS', '', 'thu.nguyen'),
+        (52, 'payment-service', '/api/orders/deposit', 'Đặt cọc', 684, 'SUCCESS', 'Đã nhận cọc 500.000đ', 'thu.nguyen'), (50, 'order-service', '/api/orders/send', 'Gửi đơn', 1420, 'SUCCESS', 'Đã gửi đơn hàng cho khách qua SMS', 'thu.nguyen'),
+        (47, 'order-service', '/api/orders/detail', 'Chi tiết đơn', 58, 'SUCCESS', '', 'minh.tran'), (41, 'order-service', '/api/orders/detail', 'Chi tiết đơn', 71, 'SUCCESS', '', 'minh.tran'),
+        (38, 'order-service', '/api/orders/add-item', 'Thêm sản phẩm', 206, 'BUSINESS_ERROR', 'Đơn đã gửi khách chỉ được giảm số lượng. Muốn thêm sản phẩm, vui lòng tạo đơn mới.', 'minh.tran'),
+        (12, 'order-service', '/api/orders/search', 'Tìm đơn', 83, 'SUCCESS', '', 'lan.pham'), (9, 'order-service', '/api/orders/print', 'In đơn', 3180, 'SUCCESS', '', 'minh.tran')]
+# Một request có thời gian khớp nhau (con nằm trong cha) cho ảnh Cây API: (span, cha, service, API, mô tả, bắt đầu, ms, trạng thái, response)
+FLOW_ID = uuid.uuid5(uuid.NAMESPACE_DNS, 'flow').hex
+FLOW = [('a', '', 'order-service', 'POST', '/api/orders', 'Tạo đơn hàng', 0, 1840, 'SUCCESS', {'code': 0, 'data': {'orderId': 'DH-2612-00051', 'total': 45470000}}),
+        ('b', 'a', 'catalog-service', 'GET', '/api/products/price', 'Lấy giá sản phẩm', 40, 148, 'SUCCESS', {'code': 0}),
+        ('c', 'a', 'promotion-service', 'POST', '/api/promotions/apply', 'Tính khuyến mãi', 210, 310, 'SUCCESS', {'code': 0, 'data': {'discount': 3150000}}),
+        ('d', 'c', 'rule-service', 'POST', '/api/rules/evaluate', 'Chạy luật khuyến mãi', 250, 192, 'SUCCESS', {'code': 0}),
+        ('e', 'a', 'catalog-service', 'GET', '/api/products/stock', 'Kiểm tra tồn kho', 560, 79, 'ERROR', {'code': 'VALIDATION_ERROR', 'message': 'Batch size exceeds maximum allowed (100)', 'received': 124}),
+        ('f', 'a', 'payment-service', 'POST', '/api/payments/charge', 'Thanh toán', 690, 1060, 'SUCCESS', {'code': 0}),
+        ('g', 'a', 'notify-service', 'POST', '/api/notify/sms', 'Gửi SMS', 1770, 45, 'SUCCESS', {'code': 0})]
 now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
 iso = lambda t: t.strftime('%Y-%m-%dT%H:%M:%S.') + '%03dZ' % (t.microsecond // 1000)
 
@@ -51,10 +69,23 @@ elif a[0] in ('_search', '_msg'):
         if i == 9:
             msgs.append({'timestamp': iso(t + datetime.timedelta(milliseconds=30)), 'application': steps[-1][0], 'level': 3, 'trace_id': tid, 'message': 'Charge failed, retry 3/3',
                          'exceptionClass': 'java.net.SocketTimeoutException', 'exceptionMessage': 'Read timed out'})
+    for n, (span, parent, sv, method, path, desc, at, dur, status, resp) in enumerate(FLOW, 1):
+        msgs.append({'timestamp': iso(now + datetime.timedelta(milliseconds=at + dur - 9000)), 'application': sv, 'level': 6 if status == 'SUCCESS' else 3, 'trace_id': FLOW_ID, 'spanId': span, 'parentSpanId': parent, 'is_root': not parent,
+                     'threadName': 'http-nio-1', 'username': 'thu.nguyen', 'store_id': '12',
+                     'message': '== INFO API ==\nTrace ID: %s\nStep: %d\nURL: %s http://%s:8080%s\nDescription: %s\nHeaders: {"content-type":"application/json"}\nRequest Body: {"items":62}\nDuration: %d ms\nStatus: %s\nResponse: %s\n====='
+                                % (FLOW_ID, n, method, sv, path, desc, dur, status, json.dumps(resp, ensure_ascii=False))})
+    for i, (ago, sv, path, desc, dur, status, said, user) in enumerate(TRIP):
+        tid = uuid.uuid5(uuid.NAMESPACE_DNS, DOC + str(i)).hex
+        if DOC in a[5] or tid in a[5]:
+            msgs.append({'timestamp': iso(now - datetime.timedelta(minutes=ago)), 'application': sv, 'level': 6 if status == 'SUCCESS' else 3, 'trace_id': tid, 'username': user, 'store_id': '12', 'is_root': True,
+                         'message': '== INFO API ==\nTrace ID: %s\nStep: 1\nURL: POST http://%s:8080%s\nDescription: %s\nHeaders: {}\nRequest Body: {"orderCode":"%s"}\nDuration: %d ms\nStatus: %s\nResponse: %s\n====='
+                                    % (tid, sv, path, desc, DOC, dur, status, json.dumps({'message': said}, ensure_ascii=False))})
     for n, m in enumerate(msgs): m['_id'] = '%08x-demo' % n   # index/_id: nút Log gốc, Log lân cận
     if a[0] == '_msg':
         print(json.dumps({'message': {'fields': next(m for m in msgs if m['_id'] == a[3])}})); sys.exit()
     ids = set(re.findall(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', a[5]))   # câu tìm theo ID của v2: ("id" OR trace_id:"id" …)
+    ids |= set(re.findall(r'[0-9a-f]{32}', a[5]))
+    if DOC in a[5]: ids = {m['trace_id'] for m in msgs if DOC in m['message']}
     msgs = sorted((m for m in msgs if not ids or m['trace_id'] in ids), key=lambda m: m['timestamp'], reverse=True)
     print(json.dumps({'messages': [{'index': 'graylog_0', 'message': m} for m in msgs[int(a[6] or 0):]], 'total_results': len(msgs)}))
 else:

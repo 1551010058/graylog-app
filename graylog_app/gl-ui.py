@@ -13,11 +13,12 @@ if WIN and os.path.basename(PY).lower() == 'pythonw.exe': PY = os.path.join(os.p
 # mọi việc thật do gl.py nằm cạnh file này làm (tham số đầu của dòng lệnh là đường dẫn gl cũ, không còn dùng)
 GL = [PY] + (['-X', 'utf8'] if WIN else []) + [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gl.py')]
 NOWIN = {'creationflags': 0x08000000} if WIN else {}   # không nháy cửa sổ đen trên Windows
-VERSION = '2.0.1'   # số phiên bản duy nhất: pyproject đọc dòng này; ra bản mới = sửa số ở đây rồi tạo release v<số> trên GitHub
+VERSION = '2.0.2'   # số phiên bản duy nhất: pyproject đọc dòng này; ra bản mới = sửa số ở đây rồi tạo release v<số> trên GitHub
 CONF = os.path.expanduser('~/.config/gl')
 SEP = '   —   '
 SECS = {'15 phút': 900, '1 giờ': 3600, '2 giờ': 7200, '6 giờ': 21600, '24 giờ': 86400, '7 ngày': 604800}
 TIMES = list(SECS)
+WIDE, WIDE_SECS = '30 ngày', 30 * 86400   # tìm theo ID mà khoảng đang chọn không có thì tìm rộng tới mức này
 RANGE = re.compile(r'(\d{4}-\d\d-\d\dT\d\d:\d\d)~(\d{4}-\d\d-\d\dT\d\d:\d\d)')   # "từ~đến" theo giờ máy, từ ô datetime-local
 UUID = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 
@@ -291,6 +292,37 @@ def asset(filename):
 
 THEME = '<style>' + asset('gl-workspace.css') + '</style>'
 EXPLORER = asset('gl-explorer.js')
+# Ô tìm ở trang bắt đầu và trang kết quả: nhận ra ID trong thứ vừa dán (lệnh cURL, tin nhắn, JSON…).
+IDJS = r"""
+function spotIds(text){
+  const s=text.trim(), hex='[0-9a-f]{32}|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}', idName=/(?:trace|request|correlation)[-_]?id$/i;
+  if(!s||/^https?:\/\/\S+\/messages\/\S+$/.test(s))return [];   // link log Graylog: máy chủ đã biết cách mở
+  // Câu viết theo cú pháp Graylog là chủ ý tìm như vậy, không đoán.
+  const field=s.match(/^[(\s]*(?:NOT\s+)?([A-Za-z_][\w.]*):(?!\/\/|\s)/);
+  if(/\s(?:AND|OR|NOT)\s/.test(s)||field&&!idName.test(field[1]))return [];
+  const all=(re,n=1)=>[...new Set([...s.matchAll(re)].map(m=>m[n]))];
+  // Trong lệnh cURL còn có mã thiết bị, mã phiên…: có ID mang nhãn trace / request thì chỉ lấy ID đó.
+  let ids=all(new RegExp('(?:trace|request|correlation)[-_ ]?id\\W{1,8}('+hex+')(?![\\w-])','gi')).concat(all(/00-([0-9a-f]{32})-[0-9a-f]{16}-/gi));
+  if(!ids.length)ids=all(new RegExp('(?:^|[^\\w-])('+hex+')(?![\\w-])','gi'));
+  const docs=all(/(?:^|[^\w-])((?=[A-Z0-9-]*\d{3})[A-Z]{2,}[A-Z0-9]*(?:-[A-Z0-9]+)+)(?![\w-])/g).filter(x=>x!==s.replace(/^"|"$/g,''));   // đúng một mã thì tìm thường đã ra Hành trình
+  return [...new Set(ids)].slice(0,3).map(id=>({id,act:'process',name:'Trace ID',does:'Mở thẳng Cây API · mọi dịch vụ, tự tìm rộng tới 30 ngày'}))
+    .concat(docs.slice(0,3).map(id=>({id,act:'search',name:'mã chứng từ',does:'Mở Hành trình của mã này'})));
+}
+function idHint(input,box,submit,enabled=()=>true){
+  let found=[], chosen=null;
+  const text=s=>{const b=document.createElement('b');b.textContent=s;return b.innerHTML};
+  const look=()=>{
+    found=enabled()?spotIds(input.value):[];chosen=found[0]||null;box.hidden=!chosen;
+    box.innerHTML=found.map((x,i)=>`<button type=button data-n=${i}>${i?'':'<kbd>Enter ↵</kbd>'}Nhận ra ${x.name} <code>${text(x.id)}</code><small>${x.does}</small></button>`).join('')+'<button type=button data-raw>Tìm nguyên văn</button>';
+  };
+  input.addEventListener('input',look);input.addEventListener('focus',()=>{if(input.value!==input.defaultValue)look()});
+  input.addEventListener('blur',()=>box.hidden=true);
+  input.addEventListener('keydown',e=>{if(e.key==='Escape'&&!box.hidden){e.stopPropagation();chosen=null;box.hidden=true}});
+  box.onmousedown=e=>e.preventDefault();   // giữ con trỏ trong ô tìm, không thì khung ẩn trước khi nhận cú bấm
+  box.onclick=e=>{const b=e.target.closest('button');if(!b)return;chosen=found[b.dataset.n]||null;box.hidden=true;submit()};
+  return {pick:()=>chosen};
+}
+"""
 
 
 def navigation(name='', view='connections'):
@@ -496,10 +528,10 @@ def ask_page(name, streams, ai=False):
 <div class="lay on"><form method=post id=f class=ls><input type=hidden name=name value="@n@"><input type=hidden name=sid id=sid><input type=hidden name=app id=app><input type=hidden name=tm id=tm><input type=hidden name=act id=act>
 <div class=hdr><div><h1 id=hh></h1><p class=sub>Tìm log theo phạm vi rõ ràng hoặc đặt câu hỏi cho AI.</p></div>
 <div class=seg><button type=button data-m=0>@is@ Tìm log</button><button type=button data-m=1>@ia@ Hỏi AI</button></div></div>
-<div class=queryRow>@is@<textarea name=q id=q rows=1 autofocus></textarea><button class="p go" id=go></button></div>
+<div class=queryRow>@is@<textarea name=q id=q rows=1 autofocus></textarea><button class="p go" id=go></button><div class=idHint id=idHint hidden></div></div>
 <div class=quick><button type=button id=filters aria-expanded=false><span id=sum></span> ▾</button>
 <select id=quickTime aria-label="Thời gian">@quickTime@<option value=custom>Tùy chỉnh</option></select>
-<button type=button id=advanced>Bộ lọc nâng cao</button><button type=submit id=byId hidden>Tìm trên mọi dịch vụ →</button>
+<button type=button id=advanced>Bộ lọc nâng cao</button>
 <details id=tips><summary>Cú pháp</summary><div class=ex id=ex><span style="opacity:.6">Ví dụ</span><button type=button>level:3</button><button type=button>trace_id:</button><button type=button>"cụm từ chính xác"</button>
 <details><summary>Hướng dẫn cú pháp</summary><pre>DH000123            tìm chữ này ở mọi trường
 "connection reset"    đúng cả cụm từ
@@ -525,7 +557,7 @@ source:pos-*          dấu * thay cho phần còn lại</pre></details></div>
 <div class=cd id=tip><h3>@ia@ Cần giải thích log?</h3><p style="margin:0 0 12px">Chuyển sang Hỏi AI để mô tả vấn đề bằng ngôn ngữ tự nhiên.</p><button type=button data-m=1>Hỏi AI</button></div></aside></div>
 <script>
 const S=@s@,SECS=@secs@,NAME=@nj@,B=@bj@,$=i=>document.getElementById(i),QA=(s,f)=>document.querySelectorAll(s).forEach(f);
-const F=$('f'),k=$('k'),l=$('l'),ch=$('ch'),q=$('q'),tf=$('tf'),tt=$('tt'),go=$('go'),hs=$('hs'),KEY=(window.frameElement?.id==='aiFrame'?'aiForm:':'form:')+NAME;
+/*IDJS*/const F=$('f'),k=$('k'),l=$('l'),ch=$('ch'),q=$('q'),tf=$('tf'),tt=$('tt'),go=$('go'),hs=$('hs'),KEY=(window.frameElement?.id==='aiFrame'?'aiForm:':'form:')+NAME;
 let sel=[],kind='s',ai=0,tmv='1 giờ',rtab=0;
 const el=(t,x,c)=>{const e=document.createElement(t);e.textContent=x;if(c)e.className=c;return e};
 const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16),fmt=v=>v.slice(8,10)+'/'+v.slice(5,7)+' '+v.slice(11);
@@ -549,7 +581,6 @@ function draw(){
   $('hh').textContent=ai?'Phân tích với AI':'Tra cứu log';$('qt').textContent=ai?'Câu hỏi cho AI':'Nội dung tìm kiếm';
   $('ql').textContent=ai?'Mô tả vấn đề bằng lời thường':'Từ khóa, cú pháp Graylog, hoặc link log Graylog';q.placeholder=ai?'Hỏi về lỗi, API hoặc mã giao dịch…':'Dán Trace ID, link Graylog hoặc nhập từ khóa…';
   $('qh').textContent=ai?'AI tự truy vấn log trong phạm vi đã chọn rồi trả lời. Enter để xuống dòng.':'Để trống để xem mọi log trong phạm vi đã chọn. Dán link một log của Graylog để mở cả trace của log đó. Enter để tìm.';
-  $('byId').hidden=ai||!/^(?:[a-f0-9]{32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(q.value.trim());
   $('tips').hidden=!!ai;
   $('ex').hidden=$('tip').hidden=!!ai;go.replaceChildren(ai?'Hỏi AI ':'Tìm log ',$('ar').content.cloneNode(true))}
 function preset(t){tmv=t;const n=new Date();tt.value=iso(n);tf.value=iso(new Date(n-SECS[t]*1e3));draw()}
@@ -566,6 +597,7 @@ $('pt').onchange=e=>{document.documentElement.classList.add('ld');location=B+'/a
 $('og').onclick=()=>{$('og').classList.add('going');fetch(B+'/open',{method:'POST',body:new URLSearchParams({name:NAME})}).finally(()=>$('og').classList.remove('going'))};
 hs.oninput=()=>{const w=hs.value.trim().toLowerCase();QA('.rl .h',a=>a.hidden=!a.textContent.toLowerCase().includes(w))};
 QA('.rl:empty',d=>d.append(el('div','Chưa có gì.','no')));
+const hint=idHint(q,$('idHint'),()=>F.requestSubmit(go),()=>!ai);
 q.oninput=draw;
 $('quickTime').onchange=e=>{
   if(e.target.value!=='custom')return preset(e.target.value);
@@ -579,7 +611,8 @@ $('filters').onclick=$('advanced').onclick=()=>{
 };
 
 F.onsubmit=e=>{draw();let m='';
-  if(e.submitter===$('byId'))$('act').value='process';
+  const id=!ai&&hint.pick();
+  if(id){q.value=id.id;$('act').value=id.act}
   if(kind=='s'&&k.value.trim()&&!sel.length)m='Chọn stream trong danh sách, hoặc xoá chữ đang gõ để tìm tất cả stream.';
   else if(kind=='a'&&!/^[A-Za-z0-9._-]*$/.test($('app').value))m='Tên application chỉ gồm chữ, số và dấu . _ -';
   else if(ai&&!q.value.trim())m='Gõ câu hỏi cho AI trước.';
@@ -592,6 +625,7 @@ const back=()=>{try{const v=JSON.parse(sessionStorage[KEY]);k.value=v[0];sel=Arr
   if(v[3]=='custom'){tmv='custom';tf.value=v[5];tt.value=v[6]}else if(SECS[v[3]])tmv=v[3]}catch(e){}if(@startAI@){ai=rtab=1;if(window.frameElement?.id==='aiFrame')$('r1').closest('.cd').querySelector('h3').textContent='Hội thoại gần đây'}tmv=='custom'?draw():preset(tmv)};
 addEventListener('pageshow',()=>{back();setTimeout(back,0);setTimeout(back,150)});
 </script><template id=ar>@iw@</template>"""
+    t = t.replace('/*IDJS*/', IDJS)
     for key, v in {'b': B, 'n': E(name), 'io': ico('out'), 'is': ico('search'), 'ia': ico('spark'), 'ix': ico('x'), 'iw': ico('arrow'),
                    'pts': ''.join('<option%s>%s</option>' % (' selected' if p[0] == name else '', E(p[0])) for p in partners()),
                    'quickTime': ''.join('<option value="%s">%s qua</option>' % (v,v) for v in TIMES),
@@ -1111,9 +1145,12 @@ let pg=0;const PS=50;let cur=null,li=-1,tf='all',lf='all',tdesc=1,lasc=1,tab='',
 async function cp(s,b){try{await navigator.clipboard.writeText(s)}catch(x){const a=document.createElement('textarea');a.value=s;document.body.append(a);a.select();document.execCommand('copy');a.remove()}
   if(b){const o=b.innerHTML;b.textContent='✓ đã copy';setTimeout(()=>b.innerHTML=o,1200)}}
 af.addEventListener('formdata',e=>{
-  if(detail?.data&&e.formData.get('act')==='ai'){
-    e.formData.set('sid','');e.formData.set('app','');
-  }
+  if(e.formData.get('act')!=='ai')return;
+  const whole=tripOn&&!detail&&trip?.steps.length;
+  if(detail?.data||whole){e.formData.set('sid','');e.formData.set('app','')}
+  // Log nằm ngoài khoảng đang chọn: đưa AI đúng khoảng của request / hành trình, không thì AI tìm trong "1 giờ qua" sẽ không thấy gì.
+  const at=whole?trip.steps.map(x=>x.at):traceData().wide&&cur?.id?cur.logs.map(x=>x.k*1000):[];
+  if(at.length)e.formData.set('tm',[Math.min(...at)-6e5,Math.max(...at)+6e5].map(ms=>new Date(ms-new Date(ms).getTimezoneOffset()*6e4).toISOString().slice(0,16)).join('~'));
 });
 function post(q,act){if(act=='process')sessionStorage.gldsh='';af.q.value=q;af.act.value=act;af.requestSubmit()}
 function chips(box,arr,val,fn){box.innerHTML=arr.map(([v,t])=>`<button type=button class="${v==val?'on':''}" data-v="${v}">${t}</button>`).join('');box.onclick=e=>{const b=e.target.closest('button');if(b)fn(b.dataset.v)}}
@@ -1168,7 +1205,7 @@ function matchesTrace(t,w){
   if(!w||[t.id,t.name,t.path,...t.svs].join(' ').toLowerCase().includes(w))return true;
   return t.logs.some(x=>stepLabel(x).toLowerCase().includes(w));
 }
-""" + EXPLORER + r"""
+""" + IDJS + EXPLORER + r"""
 function rt(f){if(detail)return;const w=$('tq').value.trim().toLowerCase();
   let a=D.T.map((t,i)=>[t,i]).filter(([t])=>(!ta||t.svs.includes(ta))&&(tf=='all'||(tf=='e'?t.nb||t.kind=='bad':t.nw))&&matchesTrace(t,w));
   a.sort(([x],[y])=>(x.at-y.at)*(tdesc?-1:1));
@@ -1184,7 +1221,7 @@ function rt(f){if(detail)return;const w=$('tq').value.trim().toLowerCase();
   resultRows(s,a.length,a.reduce((m,[t])=>Math.max(m,durationOf(t)||0),1));
   $('tpf').hidden=np<2;$('tpn').textContent=(a.length?tpg*TPS+1+'–'+(tpg*TPS+s.length):0)+' / '+a.length+' trace';$('tpp').disabled=!tpg;$('tpx').disabled=tpg>=np-1;
   $('lose').hidden=!LOOSE.logs.length;$('lose').classList.toggle('on',cur==LOOSE);$('ln').textContent=LOOSE.logs.length;
-  document.querySelectorAll('[data-md]').forEach(b=>b.classList.toggle('on',!DSH&&(b.dataset.md=='a')==(cur==ALL)))}
+  document.querySelectorAll('[data-md]').forEach(b=>b.classList.toggle('on',!DSH&&b.dataset.md==(tripOn?'j':cur==ALL?'a':'t')))}
 function vis(){const w=$('lq').value.trim().toLowerCase();
   const pairs=cur.logs.map((x,i)=>[x,i]).filter(([x])=>(!serviceOnly||x.sv===serviceOnly)&&(lf=='all'||x.lv==lf||lf=='api'&&x.api)&&(!w||(stepLabel(x)+' '+x.sv+' '+x.thread+' '+x.logger+' '+x.method+' '+x.store+' '+x.user+' '+x.ex+' '+x.keys.join(' ')+' '+x.m+' '+(x.api?JSON.stringify(x.api):'')).toLowerCase().includes(w)));
   if(treeOn())return callRows(pairs);
@@ -1340,6 +1377,7 @@ $('spl').onpointerdown=e=>{
   addEventListener('pointermove',mv);addEventListener('pointerup',up)
 };
 document.querySelectorAll('[data-md]').forEach(b=>b.onclick=()=>{
+  tripOn=b.dataset.md==='j';
   if(b.dataset.md==='a'){setIndex(false);timeline=false;lasc=0;pick(ALL)}
   else showResults()
 });
@@ -1347,6 +1385,7 @@ $('ma').onclick=()=>post(cur.kind=='bad'?'Vì sao trace '+cur.id+' lần này l�
 addEventListener('keydown',e=>{if(document.body.classList.contains('inAI')||indexMode||DSH||document.querySelector('dialog[open]')||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||!cur)return;const d={ArrowDown:1,ArrowUp:-1}[e.key];
   if(e.key=='Escape'&&(li>=0||shown))$('dx').onclick();else if(d){e.preventDefault();const a=vis(),p=a.findIndex(q=>q[1]==li),n=a[p<0?0:p+d];if(n)sel(n[1])}});
 showResults();
+if(tripOn)loadTrip();
 // làm mới tại chỗ: tải lại dữ liệu, giữ trace/log/bộ lọc đang xem
 let busy=0,art,last=Date.now();
 async function fetchData(body,signal){
@@ -1359,6 +1398,7 @@ async function fetchData(body,signal){
 async function reload(){
   if(busy||$('inspect').open)return;
   if(DSH)dash();
+  if(tripOn&&!detail)loadTrip();
   if(detail){if(!DSH)await (detail.full?loadFlow():loadScoped(cur));return}
   busy=1;last=Date.now();$('rb').classList.add('going');try{
   const b=new URLSearchParams([...new FormData(af)].filter(x=>x[0]!='q'&&x[0]!='act'));b.set('q',D.q);b.set('act',D.process?'process':'search');b.set('auto','1');
@@ -1377,7 +1417,12 @@ async function reload(){
 function auto(){clearTimeout(art);const n=+$('ar').value;$('ar').classList.toggle('on',n>0);if(n)art=setTimeout(async()=>{if((!detail||DSH)&&!document.hidden&&!document.body.classList.contains('inAI'))await reload();auto()},n*1000)}
 // đổi phạm vi ngay trên thanh: đối tác / stream / thời gian -> tìm lại với cùng từ khoá
 function rescope(o){for(const k in o)af.elements[k].value=o[k];post(D.q,DSH?'dashboard':D.process&&o.tm?'process':'search')}
-$('sqf').addEventListener('submit',()=>{$('sqf').elements.act.value=DSH?'dashboard':'search'});
+const hint=idHint($('sqf').elements.q,$('idHint'),()=>$('sqf').requestSubmit());
+$('sqf').addEventListener('submit',e=>{
+  const id=hint.pick();
+  if(id){e.preventDefault();post(id.id,id.act);return}
+  $('sqf').elements.act.value=DSH?'dashboard':'search';
+});
 function openp(p,at){p.hidden=false;const r=at.getBoundingClientRect();p.style.left=Math.max(8,Math.min(r.left,innerWidth-p.offsetWidth-10))+'px';p.style.top=r.bottom+8+'px'}
 // ô thời gian 2 dòng: tên khoảng + giờ cụ thể (tính lại mỗi lần làm mới)
 function trng(){const f=d=>('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2),h=d=>d.toTimeString().slice(0,5),m=SC.tm.split('~'),b=m[1]?new Date(m[1]):new Date(),a=m[1]?new Date(m[0]):new Date(b-SC.secs*1000),z=-b.getTimezoneOffset()/60;
@@ -1627,10 +1672,10 @@ def row_summary(row):
 
 def process_search(name, tm, key, stats=None, sid='', app=''):
     """Đọc các trang trong cùng cửa sổ. Tách bản lặp do truy vấn nhiều ID khỏi bản trùng trên các index."""
-    if tm in SECS:
+    if tm in SECS or tm == WIDE:
         end = datetime.datetime.now(datetime.timezone.utc)
         window = '~'.join(v.isoformat(timespec='milliseconds').replace('+00:00','Z')
-                          for v in (end - datetime.timedelta(seconds=SECS[tm]), end))
+                          for v in (end - datetime.timedelta(seconds=SECS.get(tm, WIDE_SECS)), end))
     else:
         window = rng(tm)
     known, pending, accepted, docs = {key}, [key], {}, {}
@@ -1807,10 +1852,13 @@ def gateway_api(m):
 
 def search_page(name, sid, title, app, tm, q, process='', dashboard=False, scoped=False):
     # scoped: tìm đủ log của một ID nhưng chỉ trong các dịch vụ đang chọn
-    stats = {}
+    stats, wide = {}, False
     if process:
         if not scoped: sid = title = app = ''
         rows, process_issue = process_search(name, tm, process, stats, sid, app)
+        if not rows and (not process_issue or stats['read']) and tm in SECS and not scoped:   # khoảng do người dùng tự chọn từ – đến thì giữ đúng khoảng đó
+            wide = True
+            rows, process_issue = process_search(name, WIDE, process, stats)
         data = {'messages':rows} if rows or stats['read'] or not process_issue else None
     else:
         gq = re.sub(r'(?<![\w"-])(%s)(?![\w"-])' % UUID, r'"\1"', q)
@@ -1838,7 +1886,7 @@ def search_page(name, sid, title, app, tm, q, process='', dashboard=False, scope
         issues[process] = process_issue
         resolved.add(process)
         if not msgs and not err:
-            notes.append(process_issue or 'Không tìm thấy log đúng ID trong khoảng đã chọn.')
+            notes.append(process_issue or ('Không tìm thấy log đúng ID trong %s qua, trên mọi dịch vụ.' % WIDE if wide else 'Không tìm thấy log đúng ID trong khoảng đã chọn.'))
     elif isinstance(data.get('total_results'), int) and data['total_results'] > len(msgs):
         extra = page_data(more.result())
         notes.append('Đang xem %d/%d bản ghi mới nhất%s.' % (
@@ -1928,10 +1976,10 @@ def search_page(name, sid, title, app, tm, q, process='', dashboard=False, scope
 <label class="sx c2" title="Đổi khoảng thời gian">%(ical)s<span class=two><b id=tml></b><small id=tmr></small></span><select id=stm>%(to)s</select></label><span id=fv></span><script>/* ngôi sao: lưu / gỡ phạm vi (stream, app, thời gian) + câu tìm đang xem vào Ưa thích; nút bên cạnh mở danh sách để vào nhanh */{const fq=o=>fetch(`%(b)s/fav`,{method:`POST`,body:new URLSearchParams([...new FormData(sqf).entries()].filter(e=>e[0]!=`q`&&e[0]!=`act`).concat([[`q`,sqf.q.defaultValue],[`op`,o]]))}).then(r=>r.text()).then(h=>{fv.innerHTML=fv.querySelector(`details[open]`)?h.replace(`<details`,`<details open`):h}).catch(()=>{});addEventListener(`pageshow`,()=>fq(``));fv.onclick=e=>{if(e.target.closest(`#fvb`))fq(`t`)};addEventListener(`click`,e=>{const d=fv.querySelector(`details[open]`);if(d&&!d.contains(e.target))d.open=false})}</script><span id=lc></span><script>/* nút mở lại hội thoại AI gần nhất của đối tác; hỏi lại mỗi lần trang hiện ra vì bấm Quay lại từ trang chat là trang cũ lấy từ bộ nhớ đệm */addEventListener(`pageshow`,async()=>{try{lc.innerHTML=await(await fetch(`%(b)s/lastchat`,{method:`POST`,body:new URLSearchParams({name:document.querySelector(`#sqf [name=name]`).value})})).text()}catch(_){}})</script></div>
 <div class=pop id=spop hidden><input id=sf placeholder="Lọc stream…" autocomplete=off><div id=sl></div><div class=pr2><button type=button class=sm id=sno>Bỏ chọn hết</button><span style="flex:1"></span><button type=button class="p sm" id=sok>Áp dụng</button></div><small style="opacity:.6">Không chọn stream nào = tìm trên tất cả stream.</small></div>
 <div class=pop id=tpop hidden><label>Từ<input type=datetime-local id=tf></label><label>Đến<input type=datetime-local id=tt></label><div class=pr2><button type=button class="p sm" id=tok>Áp dụng</button></div></div>
-<div class=hr2><strong id=dashHeading>Tổng quan API</strong><form method=post action="%(b)s/ask" class=sq id=sqf>%(scope)s<input type=hidden name=act value=search><button class=sb title="Tìm">%(is)s</button><input name=q value="%(q)s" placeholder="Tìm theo nội dung hoặc ID…" autocomplete=off><kbd>↵</kbd></form>
+<div class=hr2><strong id=dashHeading>Tổng quan API</strong><form method=post action="%(b)s/ask" class=sq id=sqf>%(scope)s<input type=hidden name=act value=search><button class=sb title="Tìm">%(is)s</button><input name=q value="%(q)s" placeholder="Tìm theo nội dung hoặc ID…" autocomplete=off><kbd>↵</kbd><div class=idHint id=idHint hidden></div></form>
 <button class="p b" form=sqf>Tìm log</button>
 <form id=aiResults method=post action="%(b)s/ask">%(scope)s<input type=hidden name=q value="%(dq)s"><button class=b name=act value=ai title="Mở tab AI để phân tích kết quả này">%(ia)s Phân tích với AI</button></form></div>
-<div class=returnLine><strong id=detailLabel></strong><span id=detailStatus role=status></span></div><div class=hr3><button id=indexBack hidden>← Kết quả</button><strong id=indexTitle></strong><span id=resultTotal></span><div class="tabs mdt"><button type=button data-md=t>Theo request</button><button type=button data-md=a>Tất cả log</button><button type=button id=dbt>Dashboard</button></div><i class=vr></i><span id=cnt>%(nt)d trace · %(nl)d log đã tải</span><select id=tapp hidden style="flex:none;width:auto;max-width:260px" title="Chỉ xem log của một application trong số log đã tải"></select><span style="flex:1"></span>
+<div class=returnLine><strong id=detailLabel></strong><span id=detailStatus role=status></span></div><div class=hr3><button id=indexBack hidden>← Kết quả</button><strong id=indexTitle></strong><span id=resultTotal></span><div class="tabs mdt"><button type=button data-md=t>Theo request</button><button type=button data-md=a>Tất cả log</button><button type=button data-md=j id=tripTab hidden>Hành trình</button><button type=button id=dbt>Dashboard</button></div><i class=vr></i><span id=cnt>%(nt)d trace · %(nl)d log đã tải</span><select id=tapp hidden style="flex:none;width:auto;max-width:260px" title="Chỉ xem log của một application trong số log đã tải"></select><span style="flex:1"></span>
 <span class=up>%(icl)s<span id=updatedAt></span></span><button type=button class="b sm" id=rb title="Lấy log mới nhất với cùng phạm vi và từ khoá, giữ nguyên trace/log đang xem">%(irf)s Làm mới</button><select id=ar title="Tự làm mới sau mỗi khoảng thời gian"><option value=0>Tự động: Tắt<option value=5>Tự động: 5 giây<option value=10>Tự động: 10 giây<option value=15>Tự động: 15 giây<option value=30>Tự động: 30 giây</select></div></div>
 <div id=proof hidden></div><form method=post action="%(b)s/ask" id=af hidden>%(scope)s<input type=hidden name=q><input type=hidden name=act></form>
 %(err)s<div class=g3 id=g3>
@@ -1945,6 +1993,7 @@ def search_page(name, sid, title, app, tm, q, process='', dashboard=False, scope
 <div class=sc id=tl></div>
 <button type=button class=lose id=lose>%(il)s<span>Log không có trace ID</span><b class=pill id=ln></b>›</button>
 <div class=pf id=tpf><button type=button class=sm id=tpp>‹</button><span id=tpn></span><button type=button class=sm id=tpx>›</button></div><div class=bottomLine><span id=tc></span><span id=zone></span></div></section>
+<section class=pane id=journey hidden><div class=indexControls><span id=tripTabs></span></div><div id=tripBody></div></section>
 <div class=rc id=rc>
 <section class="pane mp"><div class=ph id=mh><div class=pr><h2 id=mn></h2><span class=pr id=mk></span><span style="flex:1"></span><button type=button class="p b sm" id=flow title="Tìm đúng ID trên mọi stream của cùng đối tác trong thời gian đã chọn">Xem toàn luồng</button><button type=button class="b sm" id=ma title="Mở Hội thoại AI để phân tích trace này">%(ia)s Phân tích trace</button><button type=button class="sm b" id=mr aria-label="Copy báo cáo" title="Copy bản tóm tắt trace này để dán vào ticket / chat">%(ic)s Copy báo cáo</button><button type=button class="sm b" id=fs aria-label="Đổi độ rộng chi tiết" title="Phóng to / thu nhỏ chi tiết">%(ifs)s</button></div><div class="sub pr" id=mp></div><div id=warningLine hidden><span id=reason></span></div><button id=scopeWarning hidden></button><div id=metrics></div><div id=msum hidden></div></div>
 <div class="pr tb"><button id=clearService hidden></button><button id=clearLevel hidden></button><button id=resetLogs hidden>Bỏ lọc</button><span id=logTotal></span><div id=views class=tabs><button type=button id=treeTab>Cây API</button><button type=button id=timeTab>Timeline</button><button type=button id=listTab>Danh sách</button></div>
@@ -1981,7 +2030,7 @@ def search_page(name, sid, title, app, tm, q, process='', dashboard=False, scope
         'iu': ico('user'), 'icl': ico('clock'), 'scope': scope_in, 'q': E(q), 'dq': dq, 'nt': len(T), 'nl': len(seen),
         'ft': '<div class=ft id=foot hidden><span id=footnote></span><a id=nar>Đổi thời gian</a></div>', 'ifs': ico('full'),
         'ib': ico('back'), 'is': ico('search'), 'ia': ico('spark'), 'il': ico('link'), 'ix': ico('x'), 'ic': ico('copy'), 'io': ico('sort'),
-        'data': js({'q': q, 'process':process, 'dashboard':dashboard, 'stats':stats, 'notes':' '.join(notes), 'T': T, 'L': L, 'u': next((p[1] for p in partners() if p[0] == name), '').rstrip('/')})} + RJS
+        'data': js({'q': q, 'code': '' if process else doc_code(q), 'process':process, 'wide':wide, 'dashboard':dashboard, 'stats':stats, 'notes':' '.join(notes), 'T': T, 'L': L, 'u': next((p[1] for p in partners() if p[0] == name), '').rstrip('/')})} + RJS
 
 
 CHAT = """<style>
@@ -1989,6 +2038,7 @@ body{max-width:900px}
 .q{scroll-margin-top:70px;margin:24px 0 10px auto;max-width:80%;width:fit-content;background:var(--action);color:var(--ink);padding:10px 14px;border-radius:14px 14px 4px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .ans{border:1px solid var(--line);border-radius:4px 14px 14px 14px;padding:6px 18px 12px;background:var(--sf);overflow-wrap:break-word;line-height:1.6}
 .ans>p:first-child{border-left:4px solid var(--bl);background:var(--tint);padding:10px 14px;border-radius:6px}
+.ans .cost{margin:14px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .ans h3{font-size:15px;margin:22px 0 8px}.ans li{margin:4px 0}
 .ans code{font:12.5px ui-monospace,Menlo,monospace;color:var(--bl)}.ans h4{font-size:13px;font-weight:600;opacity:.6;margin:22px 0 8px}.ans h4+ul{list-style:none;padding:0;margin:0 0 6px;display:flex;flex-wrap:wrap;gap:8px}.ans h4+ul li{margin:0;border:1px solid var(--bl);border-radius:16px;padding:5px 12px;cursor:pointer;font-size:14px}.ans h4+ul li:hover{background:var(--tint)}
 .ans pre{background:var(--hover);padding:12px;border-radius:8px;overflow:auto;max-height:26em;font:12.5px/1.5 ui-monospace,Menlo,monospace}.ans pre code{background:none;padding:0}
@@ -2034,7 +2084,7 @@ if(window.frameElement?.id==='aiFrame'){
     if(!await bridge.postMessage('select'))location.assign(document.getElementById('navSearch').href);
   };
 }
-function mark(){if(document.getElementById('sf'))chat.querySelectorAll('.ans code').forEach(c=>{if(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(c.textContent.trim())){c.className='tr';c.title='Mở log của trace này'}})}
+function mark(){if(document.getElementById('sf'))chat.querySelectorAll('.ans code').forEach(c=>{if(/^(?:[0-9a-f]{32}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.test(c.textContent.trim())){c.className='tr';c.title='Mở log của trace này'}})}
 document.querySelectorAll('.conversations .h').forEach(a=>a.classList.toggle('current',a.pathname===location.pathname));
 function busy(){mark();const w=!!chat.querySelector('.wait');btn.disabled=w;t.placeholder=w?'AI đang trả lời…':'Hỏi thêm về trace này…'}
 function last(){const q=chat.querySelectorAll('.q');q.length&&q[q.length-1].scrollIntoView({block:'start'})}
@@ -2072,11 +2122,27 @@ last();busy();if(chat.querySelector('.wait'))setTimeout(poll,3000);
 </script>"""
 
 
+def money(usd):
+    return ('%.3f' if usd >= .01 else '%.4f') % usd + ' USD'
+
+
+def cost_line(c, total=None):
+    """Dòng nhỏ dưới câu trả lời: model, thời gian, token, chi phí ước tính. total: cả hội thoại, chỉ có khi hỏi từ hai câu."""
+    vn = lambda n: '{:,}'.format(n).replace(',', '.')
+    models = [re.sub(r'^claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?!\d))?.*', lambda m: m[1].title() + ' ' + m[2] + ('.' + m[3] if m[3] else ''), m) for m in c['models']]
+    parts = [' + '.join(models), '%d giây' % round(c['ms'] / 1000), vn(c['in'] + c['write'] + c['read'] + c['out']) + ' token']
+    if c['usd'] is not None: parts.append('≈ ' + money(c['usd']).replace('.', ','))
+    if total: parts.append('cả hội thoại ≈ ' + money(total).replace('.', ','))
+    tip = ('Token vào %s · ghi cache %s · đọc cache %s · ra %s. Ước tính theo giá API niêm yết; đăng nhập bằng gói thuê bao thì tính vào hạn mức của gói.'
+           % tuple(vn(c[k]) for k in ('in', 'write', 'read', 'out')))
+    return '<p class=cost title="%s">%s</p>' % (E(tip), E(' · '.join(parts)))
+
+
 def chat_page(name, tid):
     d = os.path.join(CONF, 'ask')
     try: files = open(os.path.join(d, tid + '.thread')).read().split()
     except FileNotFoundError: return None
-    items, label = [], ''
+    items, label, spent = [], '', []
     for f in files:
         meta = open(os.path.join(d, f[:-5] + '.meta'), encoding='utf-8').read().split('\n')
         label = meta[2]
@@ -2088,6 +2154,11 @@ def chat_page(name, tid):
         try:
             ans = open(os.path.join(d, f), encoding='utf-8').read()   # đã qua safehtml của gl
             if ans.startswith('<!--fail-->') and f == files[-1]: ans += '<p><button type=button class=retry>↻ Thử lại câu này</button></p>'
+            try:   # câu cũ, hoặc nhà cung cấp không báo token: không có file này
+                c = json.load(open(os.path.join(d, f[:-5] + '.cost')))
+                if c['usd'] is not None: spent.append(c['usd'])
+                ans += cost_line(c, sum(spent) if len(spent) > 1 else None)
+            except (OSError, ValueError): pass
             ans = '<div class=ans>%s</div>' % ans
         except FileNotFoundError:
             try: n = open(os.path.join(d, f + '.log'), encoding='utf-8', errors='replace').read().count('"type":"tool_use"')
@@ -2108,18 +2179,36 @@ def chat_page(name, tid):
     return out
 
 
+# Log app gửi kèm cho AI không đi qua công cụ Graylog (nơi đã che sẵn) nên phải tự che, cùng cách ký hiệu.
+# Không để dấu lặp không giới hạn ở đầu mẫu: log có chuỗi liền trăm nghìn ký tự sẽ làm máy đứng.
+MASKS = [(re.compile(p, re.I), r) for p, r in (
+    (r'((?:password|passwd|secret|token|api[-_]?key|authorization|cookie)[\\"\']*\s*[:=]\s*\[?[\\"\']*)(?!null\b|true\b|false\b|\[REDACTED)(?:(?:bearer|basic) )?[^\s\\"\',;\]}]{4,}', r'\1[REDACTED]'),
+    (r'\b(bearer|basic) [\w.~+/=-]{8,}', r'\1 [REDACTED]'),
+    (r'(?<![\w.%+-])[\w.%+-]{1,64}@(?:[a-z0-9-]{1,63}\.){1,5}[a-z]{2,24}\b', '[EMAIL]'),
+    (r'(?<![\w.-])0\d{11}(?![\w.-])', '[VN_ID]'),
+    (r'(?<![\w.-])(?:\+?84[ .-]?|0)[35789]\d(?:[ .-]?\d){7}(?![\w-])', '[PHONE]'))]
+
+
+def masked(text):
+    for p, r in MASKS: text = p.sub(r, text)
+    return text
+
+
 def trace_logs(name, sid, app, tm, q):
-    # câu hỏi có trace id -> lấy sẵn TOÀN BỘ log của trace (kể cả log lẻ) đưa cho AI, không phụ thuộc AI tự tìm đủ
-    ids = list(dict.fromkeys(re.findall(UUID, q)))[:3]
+    # câu hỏi có trace id -> lấy sẵn mọi log của trace (kể cả log lẻ) đưa cho AI, không phụ thuộc AI tự tìm đủ
+    ids = list(dict.fromkeys(re.findall(r'(?<![\w-])(?:%s|[0-9a-f]{32})(?![\w-])' % UUID, q, re.I)))[:3]
     if not ids: return ''
     code, out = gl('_search', name, sid, app, rng(tm), ' OR '.join('"%s"' % i for i in ids))
     try: msgs = json.loads(out)['messages'] if not code else []
     except (ValueError, KeyError): return ''
     logs = sorted(set((str(m['message'].get('timestamp', '')), str(m['message'].get('message', ''))) for m in msgs))
     if not logs: return ''
-    # ponytail: cắt ở 300k ký tự (giới hạn độ dài tham số lệnh); trace dài hơn thì AI tự truy vấn phần còn lại
+    def brief(s):   # một log HTML vài trăm nghìn ký tự vừa tốn token vừa đẩy các log khác ra ngoài
+        s = masked(s)
+        return s if len(s) <= 4000 else s[:3000] + ' …[bỏ %d ký tự ở giữa, cần thì đọc bằng get_message]… ' % (len(s) - 4000) + s[-1000:]
+    # ponytail: cắt ở 300k ký tự; trace dài hơn thì AI tự truy vấn phần còn lại
     return ('%d log của trace %s (timestamp là giờ UTC, khi trả lời đổi sang giờ Việt Nam +7):\n\n' % (len(logs), ', '.join(ids))
-            + '\n\n'.join('[%s] %s' % x for x in logs))[:300000]
+            + '\n\n'.join('[%s] %s' % (t, brief(s)) for t, s in logs))[:300000]
 
 
 def ctx(name, label):
@@ -2358,6 +2447,102 @@ def slow_points(name, key, start, end, skip=()):
     return {'total': total, 'points': points, 'errors': errors, 'logs': logs, 'read': len(docs), 'partial': partial}
 
 
+# Tên thao tác suy từ đoạn cuối đường dẫn API (quotation/add-item -> "Thêm sản phẩm"). Có từ lạ thì hiện nguyên đường dẫn, không đoán.
+DO = {'create':'Tạo', 'add':'Thêm', 'update':'Cập nhật', 'edit':'Sửa', 'change':'Đổi', 'set':'Đặt', 'remove':'Xoá', 'delete':'Xoá', 'cancel':'Huỷ',
+      'send':'Gửi', 'resend':'Gửi lại', 'submit':'Trình duyệt', 'approve':'Duyệt', 'reject':'Từ chối', 'confirm':'Xác nhận', 'convert':'Chuyển đổi',
+      'print':'In', 'export':'Xuất', 'import':'Nhập', 'upload':'Tải lên', 'apply':'Áp dụng', 'calculate':'Tính', 'recalculate':'Tính lại',
+      'allocate':'Cấp', 'pay':'Thanh toán', 'refund':'Hoàn tiền', 'expire':'Cho hết hạn', 'complete':'Hoàn tất', 'publish':'Phát hành'}
+SEE = {'detail':'Xem chi tiết', 'search':'Tìm', 'list':'Xem danh sách', 'view':'Xem', 'get':'Xem', 'find':'Tìm', 'load':'Xem', 'query':'Tìm',
+       'history':'Xem lịch sử', 'count':'Đếm', 'check':'Kiểm tra', 'preview':'Xem trước', 'info':'Xem'}
+THING = {'quotation':'báo giá', 'order':'đơn hàng', 'cart':'giỏ hàng', 'item':'sản phẩm', 'product':'sản phẩm', 'customer':'khách hàng', 'deposit':'tiền cọc',
+         'promotion':'khuyến mãi', 'price':'giá', 'payment':'thanh toán', 'voucher':'voucher', 'coupon':'coupon', 'code':'mã', 'quantity':'số lượng',
+         'discount':'giảm giá', 'note':'ghi chú', 'attachment':'file đính kèm', 'invoice':'hoá đơn', 'address':'địa chỉ', 'approval':'phê duyệt', 'link':'liên kết'}
+ALONE = {'deposit':'Đặt cọc', 'payment':'Thanh toán', 'checkout':'Thanh toán', 'pay':'Thanh toán', 'refund':'Hoàn tiền'}   # tự đủ nghĩa, không cần tân ngữ
+DOC = re.compile(r'(?=[A-Za-z0-9-]*\d{3})(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+')   # mã chứng từ: QT-DEMO-2612-00005
+
+
+def doc_code(q):
+    """Câu tìm đúng là một mã chứng từ thì trả về mã đó."""
+    q = q.strip().strip('"')
+    return q if len(q) <= 64 and DOC.fullmatch(q) and not re.fullmatch(UUID, q, re.I) else ''
+
+
+def step_name(url, code=''):
+    """-> (tên thao tác, có làm thay đổi gì không). Không rõ thì coi là thao tác, để không ẩn nhầm."""
+    method, _, path = url.partition(' ')
+    path = re.sub(r'^\w+://[^/]*', '', path).split('?')[0]
+    parts = [x for x in path.split('/') if x and x != code and not re.search(r'\d{3}', x)]
+    words = lambda x: [w[:-1] if w.endswith('s') and w[:-1] in THING else w for w in re.findall(r'[a-z]+', re.sub(r'([a-z])([A-Z])', r'\1-\2', x).lower())]
+    last = words(parts[-1]) if parts else []
+    do, see = next((w for w in last if w in DO), ''), next((w for w in last if w in SEE), '')
+    main = bool(do) or not see and method != 'GET'
+    things = [THING[w] for w in last if w in THING]
+    if any(w not in DO and w not in SEE and w not in THING and w not in ALONE and w not in ('extra', 'html', 'by', 'for', 'of', 'all') for w in last): last = []
+    if len(last) == 1 and last[0] in ALONE: return ALONE[last[0]], main
+    if not last or not (do or see): return '/'.join(parts[-2:]) or path, main
+    if not things and len(parts) > 1: things = [THING[w] for w in words(parts[-2]) if w in THING]
+    return ' '.join([DO.get(do) or SEE[see]] + things[:2]), main
+
+
+def said(api):
+    """Câu service trả lời cho người dùng: lý do từ chối, hoặc "Đã gửi…"."""
+    o = as_object(api.get('Response', '')); inner = next((o[k] for k in ('data', 'object', 'result') if isinstance(o.get(k), dict)), {})
+    o = {**inner, **{k: v for k, v in o.items() if v}}
+    # ponytail: lấy câu dài nhất vì service hay để câu chung chung ở một field và lý do thật ở field khác
+    return max((str(o[k]) for k in ('errorReason', 'toastMessage', 'message') if isinstance(o.get(k), str)), key=len, default='') or api.get('Message', '')
+
+
+def journey(name, code, tm):
+    """Mọi request có nhắc tới một mã chứng từ, trên mọi dịch vụ, theo thứ tự thời gian. Khoảng tương đối thì luôn tìm 30 ngày để đủ từ lúc tạo."""
+    window, rows, total = str(WIDE_SECS) if tm in SECS else rng(tm), [], 0
+    for _ in range(4):   # ponytail: đọc 2000 log mới nhất; mã nào nhiều hơn thì thiếu phần đầu và có báo
+        d = page_data(gl('_search', name, '', '', window, '"%s"' % code, str(len(rows))))
+        if d is None:
+            if rows: break
+            return {'error': 'Không tải được log của mã này. Kiểm tra kết nối rồi thử lại.'}
+        rows += d['messages']; total = max(total, d.get('total_results') or 0)
+        if not d['messages'] or len(rows) >= total: break
+
+    def grouped(rows):
+        groups, seen = {}, set()
+        for row in rows:
+            api = api_fields(row['message']); keys = trace_keys(row['message'], api); ref = message_ref(row)
+            if not api or not keys or ref and ref in seen: continue
+            seen.add(ref); groups.setdefault(keys[0], []).append(log_item(row, api, keys))
+        return groups
+
+    def step(gid, logs):
+        t = summarize(gid, logs, 'Chỉ có log khớp')
+        x = next((x for x in logs if x.get('root')), None) or max(logs, key=lambda x: (x['in'], x['ms'] or 0))
+        title, main = step_name(x['api']['URL'], code)
+        api = x['api']; note = said(api)
+        x = dict(x, api={k: v[:20000] if isinstance(v, str) else v for k, v in api.items()})
+        return {'id': gid, 'at': round(x['k'] * 1000 - (x['ms'] or 0)), 'ms': x['ms'], 'sv': x['sv'], 'title': title, 'main': main or x['lv'] == 'e',
+                'api': re.sub(r'^(\S+ )(?:\w+://[^/]+)?(?:/%s(?=/))?' % re.escape(x['sv']), r'\1', api['URL']).split('?')[0],
+                'lv': x['lv'], 'st': api.get('Status', ''), 'user': next((y['user'] for y in [x] + logs if y['user']), ''), 'store': next((y['store'] for y in [x] + logs if y['store']), ''),
+                'note': note[:600], 't': dict(t, logs=[x])}
+
+    steps = {gid: step(gid, logs) for gid, logs in grouped(rows).items()}
+    # Mã chỉ nằm ở lời gọi bên trong thì log của API đầu vào (nút người dùng bấm) chưa có ở đây: lấy thêm cả request của các thao tác.
+    todo = [gid for gid, x in steps.items() if x['main']][:60]
+    batches = [todo[i:i+12] for i in range(0, len(todo), 12)]
+    with ThreadPoolExecutor(5) as pool:
+        for d in pool.map(lambda b: page_data(gl('_search', name, '', '', window, trace_query(b))), batches):
+            for gid, logs in grouped(d['messages'] if d else []).items():
+                old = steps.get(gid)
+                if not old or not old['main']: continue
+                new = step(gid, logs)
+                if new['main'] and any(x.get('root') for x in logs): steps[gid] = new
+    steps = sorted(steps.values(), key=lambda x: x['at'])
+    count = {}
+    for x in steps:
+        if x['main']: count.setdefault(x['title'], []).append(x)
+    for same in count.values():
+        for n, x in enumerate(same, 1):
+            if len(same) > 1: x['title'] += ' · lần %d' % n
+    return {'code': code, 'steps': steps, 'read': len(rows), 'total': total, 'range': WIDE + ' qua' if tm in SECS else tml(tm)}
+
+
 def nearby_logs(name, fields, scope, seconds, offset):
     # Dùng giờ ghi của log được chọn, không dùng giờ máy khi người dùng mở hộp thoại.
     try:
@@ -2481,6 +2666,10 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.page(out)   # nút bánh răng: lưu rồi hỏi thử một câu
         if u.path == B + '/test': return self.page(gl('_test', g('old'), g('url'), g('user'), stdin=f.get('pw', [''])[0])[1])
         if g('name') not in names: return self.page('Không có đối tác này', 400)
+        if u.path == B+'/journey':
+            code = doc_code(g('code'))
+            if not code or g('tm') not in SECS and not span(g('tm')): return self.json_reply({'error':'Không phải mã chứng từ.'}, 400)
+            return self.json_reply(journey(g('name'), code, g('tm')))
         if u.path == B+'/slow':
             key, a, b = trace_key(g('id')), g('from'), g('to')
             if not key or not re.fullmatch(r'\d{13}', a) or not re.fullmatch(r'\d{13}', b) or not 0 < int(b) - int(a) <= 36e5:
@@ -2551,7 +2740,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 try: msg = json.loads(out)['message']['fields']; t = datetime.datetime.fromisoformat(msg['timestamp'].replace('Z', '+00:00')).astimezone()
                 except (ValueError, KeyError, TypeError): return self.page('Không mở được log trong link này ở đối tác %s (địa chỉ trong link không thuộc đối tác nào đã lưu, log đã bị xoá, hoặc không kết nối được).' % E(g('name')), 404)
                 # ponytail: lấy ±30 phút quanh log; trace kéo dài hơn thì tự nới thời gian
-                f.update(sid=[''], app=[''], q=['"%s"' % msg['trace_id'] if re.fullmatch(UUID, str(msg.get('trace_id'))) else '_id:' + m[2]],
+                key = trace_key(msg.get('trace_id'))
+                f.update(sid=[''], app=[''], q=[key or '_id:' + m[2]], act=['process' if key else 'search'],
                          tm=['~'.join((t + datetime.timedelta(minutes=d)).strftime('%Y-%m-%dT%H:%M') for d in (-30, 30))])
             if g('act') == 'process' and not g('scoped'): f.update(sid=[''], app=[''])
             ids = dict((i, t) for t, i in get_streams(g('name'), live=False) or []) if g('sid') else {}
@@ -2575,6 +2765,7 @@ class H(http.server.BaseHTTPRequestHandler):
                     while len(PAGES) > 5: PAGES.pop(next(iter(PAGES)))   # ponytail: giữ 5 trang gần nhất trong RAM
                 return self.page(out)
             if not g('q'): return self.page('Thiếu câu hỏi', 400)
+            if g('q').startswith('Giải thích log này:'): f.update(q=[masked(g('q'))])   # nút "Phân tích log" chép nội dung log vào câu hỏi
             app = g('app') if not sid else ''
             code, out = gl('_ask', g('name'), sid, title, g('app'), tml(tm), g('q'), stdin=trace_logs(g('name'), sid, app, tm, g('q')))
             if code: return self.go(msg='Không hỏi được: ' + out)

@@ -103,4 +103,21 @@ assert.equal(parallel.caller,root);
   const long=f.dj(JSON.stringify({html:'<p>'.repeat(2000),b:1}));
   assert(f.brief(long).length<1200 && f.brief(long).includes('"b": 1'));
 }
+{
+  // nhận ra ID trong thứ vừa dán
+  const ui=fs.readFileSync(path.join(__dirname,'graylog_app','gl-ui.py'),'utf8'),f={};
+  const start=ui.indexOf('function spotIds(');
+  vm.runInNewContext(ui.slice(start,ui.indexOf('function idHint(',start)),f);
+  const spot=text=>Array.from(f.spotIds(text),x=>x.act+' '+x.id);
+  const hex='0123456789abcdef0123456789abcdef', guid='01234567-89ab-cdef-0123-456789abcdef', other='ffffffff-89ab-cdef-0123-456789abcdef', code='QT-DEMO-2612-00005';
+  for(const text of [hex,`"${guid}"`,`trace_id:${hex}`,`Lỗi rồi em ơi, Trace: ${hex}, xem giúp`,`{"requestId":"${hex}"}`])
+    assert.equal(spot(text).length,1,text);
+  assert.deepEqual(spot(`curl 'https://demo.invalid/api' -H 'x-device-id: ${other}' -H 'X-Request-ID: ${hex}' --data '{"a":1}'`),['process '+hex]);
+  assert.deepEqual(spot(`traceparent: 00-${hex}-0123456789abcdef-01`),['process '+hex]);
+  assert.deepEqual(spot(`Báo giá ${code} bị lỗi, request id = ${guid}`),['process '+guid,'search '+code]);
+  assert.deepEqual(spot(`curl https://demo.invalid/api/quotation/${code}/send`),['search '+code]);
+  // tìm bình thường: đúng một mã, cú pháp Graylog, link log, từ khoá, ngày giờ, tên service, chuỗi hex dài hơn
+  for(const text of ['',code,`"${code}"`,`level:3 AND trace_id:"${hex}"`,`url_path:"/api/${guid}"`,`https://demo.invalid/messages/graylog_1/${guid}`,'connection reset','2026-12-23T10:36:02','order-service',hex+'00'])
+    assert.deepEqual(spot(text),[],text);
+}
 console.log('Call tree OK');

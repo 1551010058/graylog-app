@@ -27,6 +27,12 @@ Dán thẳng link một log của Graylog (`http://10.0.0.1:9000/messages/<index
 
 Bên dưới là các lần tìm và hội thoại AI gần đây (giữ 30 ngày) cùng các bộ lọc đã lưu.
 
+### Dán trace ID hoặc cả đoạn có ID
+
+Dán trace ID, lệnh cURL, tin nhắn hay JSON vào ô tìm: app nhận ra ID bên trong và hiện một khung ngay dưới ô. Enter mở thẳng Cây API của request đó, tìm trên mọi dịch vụ; khoảng "1 giờ qua"… không có thì tự tìm rộng tới 30 ngày (khoảng từ – đến do bạn chọn thì giữ nguyên). Đoạn dán có mã chứng từ thì khung có thêm dòng mở Hành trình của mã đó.
+
+Muốn tìm đúng chữ vừa dán thì bấm "Tìm nguyên văn", hoặc Esc rồi Enter. Câu viết theo cú pháp Graylog (`field:giá_trị`, AND / OR) thì tìm như bình thường.
+
 ## 3. Kết quả
 
 ![Kết quả tìm kiếm](img/ket-qua.png)
@@ -36,6 +42,14 @@ Mỗi dòng ở tab "Theo request" là một request (một trace ID): API, tr�
 - Bấm **tên API** để mở chi tiết request. Tool tự lấy đủ log của request đó trong đúng các dịch vụ đang chọn.
 - Bấm **Xem luồng** để tìm đúng ID đó trên mọi dịch vụ của đối tác trong khoảng thời gian đã chọn. Dùng khi đang giới hạn theo một dịch vụ, hoặc khi dòng ghi "Chưa đủ log" / "Thiếu log đầu vào".
 - Nút `•••` ở thanh trên cùng có thêm: lọc theo dịch vụ, số log đã tải, chu kỳ tự làm mới.
+
+### Hành trình của một mã chứng từ
+
+Gõ đúng một mã (ví dụ `QT-DEMO-2612-00005`) thì kết quả có thêm tab **Hành trình** và mở sẵn tab này: mọi request có nhắc tới mã, trên mọi dịch vụ, theo thứ tự thời gian. Thời gian tương đối ("1 giờ qua"…) thì tab này luôn tìm 30 ngày để có đủ từ lúc tạo; tự chọn khoảng từ – đến thì tìm đúng khoảng đó.
+
+- Mặc định chỉ hiện các thao tác (tạo, thêm, gửi, in…) và mọi bước lỗi; các lượt chỉ xem được ẩn, bấm "hiện" hoặc "Tất cả" để xem. Tên thao tác suy từ đường dẫn API, từ lạ thì hiện nguyên đường dẫn.
+- Bấm một bước để xem lý do, người làm, cửa hàng; "Mở request này" vào Cây API, lùi lại thì về đúng bước đang xem.
+- Lọc theo người, theo lỗi, theo bước chậm; "Copy" lấy danh sách đang hiện để dán vào ticket.
 
 ### Chi tiết request
 
@@ -117,11 +131,13 @@ Mặc định dùng Claude: cần cài [`claude`](https://claude.com/claude-code
 
 Hộp cài đặt (trên macOS mở được bằng menu Graylog → Settings…, ⌘,) còn có lựa chọn giao diện Sáng / Tối / Theo hệ thống. Hộp cài đặt cho biết lệnh của từng nhà đã cài chưa và hiện sẵn lệnh cài, lệnh đăng nhập. "Lưu và kiểm tra" lưu lựa chọn rồi hỏi thử một câu thật. App không giữ API key nào. Chỉ Claude nối được phiên cũ khi hỏi tiếp; các lựa chọn khác nhận lại phần cuối hội thoại trong mỗi câu hỏi. Lệnh tuỳ chỉnh không tự truy vấn Graylog, chỉ đọc log app gửi kèm. OpenAI và Gemini chưa được thử trên máy thật.
 
-Với Claude, hộp cài đặt có ô chọn "Model": Sonnet (mặc định, nhanh và tốn ít token), Haiku (tốn ít token nhất, phân tích nông hơn), Opus (kỹ hơn, chậm và tốn hơn Sonnet), Fable (mạnh nhất, chậm và tốn nhất) hoặc model mặc định của Claude Code (theo cài đặt Claude Code trên máy). Chọn xong bấm "Lưu và kiểm tra". Đổi nhanh ngay trong hội thoại: gõ `/model` vào ô chat rồi chọn trong danh sách; model mới áp dụng từ câu kế tiếp.
+Với Claude, hộp cài đặt có ô chọn "Model": Sonnet (mặc định, nhanh và tốn ít token), Haiku (tốn ít token nhất, phân tích nông hơn), Opus (kỹ hơn, chậm và tốn hơn Sonnet), Fable (mạnh nhất, chậm và tốn nhất) hoặc model mặc định của Claude Code (theo cài đặt Claude Code trên máy). Chọn xong bấm "Lưu và kiểm tra". Các tên này là bản mới nhất mà Claude Code trên máy biết (cập nhật bằng `claude update`); nếu `~/.claude/settings.json` ghim bản khác qua `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL`… thì app dùng bản đã ghim. Đổi nhanh ngay trong hội thoại: gõ `/model` vào ô chat rồi chọn trong danh sách; model mới áp dụng từ câu kế tiếp.
 
 Mục "Hội thoại AI" ở thanh trên cùng mở khung hội thoại ngay trong app; chuyển qua lại giữa khung này và kết quả tra log không mất dữ liệu đang xem.
 
 Bấm "Phân tích với AI", hoặc "Phân tích trace" / "Phân tích bước" trong chi tiết request, rồi đặt câu hỏi. Khi trace là một đơn hàng hoặc giỏ hàng, câu trả lời mở đầu bằng mục "Đơn hàng": mua gì, số lượng, đơn giá, khuyến mãi, tổng tiền. Bản macOS hiện thông báo khi AI trả lời xong (cần cho phép thông báo của Graylog trong System Settings); bản chạy trong trình duyệt báo bằng thông báo của trình duyệt nếu được cho phép. Nội dung log được gửi lên nhà cung cấp AI đang chọn; số điện thoại, CCCD và các dữ liệu tương tự được che trước khi gửi.
+
+Với Claude, dưới mỗi câu trả lời có dòng ghi model, thời gian, số token và chi phí ước tính theo giá API niêm yết; từ câu thứ hai có thêm tổng của cả hội thoại. Rê chuột vào để xem token vào, ra và cache. Đăng nhập Claude Code bằng gói thuê bao thì câu hỏi tính vào hạn mức của gói, con số này chỉ để so sánh. Các nhà cung cấp khác và các câu hỏi từ trước bản này không có dòng này.
 
 Khi hỏi tiếp trong hội thoại, có thể đính kèm hình hoặc file: bấm 📎, dán hình (Cmd/Ctrl+V) hoặc kéo thả vào ô nhập. Tối đa 5 file mỗi câu, mỗi file 10 MB. File đính kèm được gửi nguyên vẹn lên AI, không che dữ liệu, và được lưu trong `~/.config/gl/ask/att/` cho tới khi hội thoại hết hạn 30 ngày.
 
@@ -136,6 +152,7 @@ Khi hỏi tiếp trong hội thoại, có thể đính kèm hình hoặc file: b
 - Mật khẩu chỉ nằm trong Keychain / Credential Manager.
 - Giao diện là một server chỉ nghe trên `127.0.0.1`, cổng ngẫu nhiên, đường dẫn có mã ngẫu nhiên đổi mỗi lần mở.
 - Nếu Graylog chạy `http://`, tài khoản và mật khẩu đi trên mạng không mã hoá — nên dùng https hoặc VPN.
+- Hỏi AI thì nội dung log được gửi lên nhà cung cấp AI bạn chọn. Số điện thoại, CCCD, email, token và mật khẩu trong log được che trước khi gửi; tên, địa chỉ, mã đơn thì không. Câu bạn tự gõ và file đính kèm được gửi nguyên.
 - `~/.config/gl/` chứa địa chỉ nội bộ, lịch sử tìm kiếm và hội thoại AI; không chia sẻ thư mục này.
 
 ## 7. Cập nhật
