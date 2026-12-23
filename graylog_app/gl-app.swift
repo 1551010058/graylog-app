@@ -217,6 +217,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
         guard startServer() else {
             let a = NSAlert(); a.messageText = "Không khởi động được gl-ui.py"; a.runModal(); NSApp.terminate(nil); return
         }
+        // Hai nút hông của chuột: lùi / tới trong tab đang xem, như trình duyệt (cùng việc với ⌘[ và ⌘]).
+        NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { e in
+            guard e.buttonNumber == 3 || e.buttonNumber == 4,
+                  let win = self.windows.first(where: { $0.w === e.window }) else { return e }
+            if e.type == .otherMouseDown {
+                let web = win.webs[win.sel]
+                _ = e.buttonNumber == 3 ? web.goBack() : web.goForward()
+            }
+            return nil
+        }
         checkAnswers()   // áp giao diện Sáng/Tối đã lưu trước khi mở cửa sổ
         newWindow(nil)
     }

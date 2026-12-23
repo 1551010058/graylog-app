@@ -277,6 +277,92 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(params['offset'],'500')
         self.assertTrue({'traceId','trace_id','spanId','duration_ms','api_status'}<=set(params['fields'].split(',')))
 
+    def test_entry_is_the_request_that_covers_the_others(self):
+        call = lambda sv, url, end, ms: row(sv, api_url=url, api_method='POST', api_status='SUCCESS', duration_ms=ms,
+                                            timestamp='2026-12-19T03:24:04.%03dZ' % end)
+        web = call('web-service','http://10.0.0.8:80/web-service/api/pending',500,300)
+        permit = call('web-service','https://sso.demo/permit-service/api/load',301,100)
+        engine = call('engine-service','http://10.0.0.9:80/engine-service/api/me',480,63)
+        t = self.render([web, permit, engine])
+        self.assertEqual([x['sv'] for x in t['logs'] if x.get('root')], ['web-service'])
+        self.assertEqual([x['in'] for x in t['logs']], [False, True, True])   # theo giờ: permit, engine, web
+        self.assertEqual(t['dur'], '300 ms')
+        # Thiếu log của bên gọi: có lời gọi ra không nằm trong request nào thì không tự nhận đầu vào.
+        out = call('pos-service','http://erp.demo/engine-service/api/me',490,90)
+        self.assertEqual(self.render([out, engine])['name'], 'Thiếu log API đầu vào')
+        late = call('web-service','http://10.0.0.8:80/web-service/api/other',990,100)
+        self.assertEqual(self.render([web, late])['name'], 'Nhiều API đầu vào')
+
+    def test_same_millisecond_logs_keep_received_order(self):
+        # Graylog trả mới nhất trước; cả đợt log cùng giờ phải theo thứ tự nhận trong _id, không bị đảo ngược.
+        rows = [row('som', name, _id='bb9d%04x-fdf4-11f1-8000-000000000001' % n) for n, name in ((3,'ba'), (2,'hai'), (1,'một'))]
+        for r in rows: r['index'] = 'erp_1'
+        self.assertEqual([x['ti'] for x in self.render(rows)['logs']], ['một', 'hai', 'ba'])
+        self.assertEqual(ui.received('erp_1/khong-phai-uuid'), 0)
+
+    def test_json_log_title(self):
+        hook = lambda **extra: json.dumps({'payload': json.dumps({'message': None, 'extra': extra}), 'type': 'json'})
+        self.assertEqual(ui.json_title(hook(interceptor_report_name='a.b.OrderController->send', execution_time=1291)), 'OrderController->send · 1291 ms')
+        self.assertEqual(ui.json_title(json.dumps({'payload': '{"message":"đã gửi"}'})), 'đã gửi')
+        for plain in ('chữ thường', '{"a":1}', '{"cắt giữa ch'): self.assertEqual(ui.json_title(plain), plain)
+
+    def test_slow_points_follow_codes_and_guids(self):
+        guid, code = '00000000-1111-4222-8333-444455556666', 'QT-DEMO-2612-00005'
+        def log(n, sv, msg='api', **f):
+            r = row(sv, msg, _id='bb9d%04x-fdf4-11f1-8000-000000000001' % n, **f); r['index'] = 'i'; return r
+        first = [log(1,'pos',api_url='http://10.0.0.8/pos/api/pos/print',api_method='POST',api_status='SUCCESS',duration_ms=8900),
+                 log(2,'som',api_url='http://10.0.0.9/som/api/quotation/%s/print' % code,api_method='GET',api_status='SUCCESS',duration_ms=8300)]
+        by_code = [log(3,'som','[Print] quotationid=%s total=8000ms templateRender=7595ms db.items=4ms' % code,trace_id=None),
+                   log(4,'som','[Engine] engine=Template url=http://t.demo/apply duration=7592ms request={"guid":"%s"}' % guid,trace_id=None),
+                   log(5,'som','[Print] quotationid=%s total=7000ms' % code,trace_id='request-khac')]   # request khác, trùng mã
+        by_guid = [log(6,'template','[Apply] requestId=%s part=PDF parse=548ms render=5150ms' % guid,trace_id=None),
+                   log(7,'template','[Apply] requestId=%s part=PDF outcome=ERROR reason=anh qua lon' % guid,trace_id=None)]
+        def client(cmd, name, sid, app, window, q, *rest):
+            self.assertEqual((sid, app), ('', ''))
+            return response(first if RID in q else by_code if code in q else by_guid if guid in q else [])
+        with patch.object(ui,'gl',side_effect=client):
+            end = 1797650644240   # giờ ghi của các log trên
+            d = ui.slow_points('demo', RID, end - 8900, end)
+        self.assertEqual([(p['sv'],p['title'],p['ms']) for p in d['points'] if p.get('hot')], [('template','[Apply] PDF render',5150)])
+        self.assertEqual([p['ms'] for p in d['points']], [8900,8300,8000,7595,7592,5150,548])
+        self.assertEqual([p['sv'] for p in d['errors']], ['template'])
+        render = d['logs'][next(p['lk'] for p in d['points'] if p.get('hot'))]   # log một dòng: mượn request bên gọi, lỗi cùng guid
+        self.assertEqual((render['call']['sv'], render['call']['request']), ('som', '{"guid":"%s"}' % guid))
+        self.assertIn('anh qua lon', render['issues'][0])
+        self.assertEqual(ui.business_codes({'URL':'GET http://x/a-service/api/v2/%s?deviceId=%s&id=%s' % (code,guid,code)},'a-service'), [code])
+
+    def test_gateway_log_opens_like_an_api_step(self):
+        msg = json.dumps(dict(logType='TrafficGatewayLog',method='POST',fullURL='http://crm.demo/customer/api/search',statusCodeRaw=200,
+                              requestHeader={'X-Requestid':[RID]},executeDuration=1144))
+        gw = row('gateway', msg, trace_id=None, _id='bb9d0001-fdf4-11f1-8000-000000000001'); gw['index'] = 'i'
+        end = 1797650644240
+        with patch.object(ui,'gl',return_value=response([gw])):
+            d = ui.slow_points('demo', RID, end - 1436, end)
+        log = d['logs'][d['points'][0]['lk']]
+        self.assertEqual((log['api']['URL'], log['api']['HTTP'], log['api']['Status'], log['ms']), ('POST http://crm.demo/customer/api/search', '200', 'SUCCESS', 1144))
+        self.assertIn(RID, log['api']['Headers'])
+
+    def test_slow_points_of_one_api_ignore_its_siblings(self):
+        def log(n, sv, sec, msg='api', **f):
+            r = row(sv, msg, _id='bb9d%04x-fdf4-11f1-8000-000000000001' % n, timestamp='2026-12-19T03:24:%06.3fZ' % sec, **f); r['index'] = 'i'; return r
+        api = lambda n, sv, sec, url, ms: log(n, sv, sec, api_url=url, api_method='POST', api_status='SUCCESS', duration_ms=ms)
+        rows = [api(1,'pos',19.0,'http://10.0.0.8/pos/api/pos/print',9000),   # cha
+                api(2,'som',15.0,'http://10.0.0.9/som/api/a',5000), log(3,'som',14.0,'[A] db=4000ms'),
+                api(4,'price',18.9,'http://10.0.0.7/price/api/b',3000), log(5,'price',18.5,'[B] rule=2500ms')]
+        base = 1797650640000   # 03:24:00
+        with patch.object(ui,'gl',side_effect=lambda *a: response(rows if RID in a[5] else [])):
+            som = ui.slow_points('demo', RID, base+10000, base+15000, {'i/bb9d0001-fdf4-11f1-8000-000000000001','i/bb9d0004-fdf4-11f1-8000-000000000001'})
+            price = ui.slow_points('demo', RID, base+15900, base+18900, {'i/bb9d0001-fdf4-11f1-8000-000000000001','i/bb9d0002-fdf4-11f1-8000-000000000001'})
+        self.assertEqual([(p['sv'],p['ms']) for p in som['points']], [('som',5000),('som',4000)])
+        self.assertEqual([(p['sv'],p['ms']) for p in price['points']], [('price',3000),('price',2500)])
+
+    def test_scoped_process_stays_in_selected_streams(self):
+        for scoped, want in ((True, ('s1','')), (False, ('',''))):
+            with patch.object(ui,'gl',return_value=response([main()])) as client:
+                d = data(ui.search_page('demo','s1','POS','','1 giờ',RID,RID,scoped=scoped))
+            self.assertEqual(client.call_args[0][2:4], want)
+            self.assertEqual(d['T'][0]['issue'], 'Đang lọc service' if scoped else '')
+
 
 if __name__=='__main__':
     unittest.main()

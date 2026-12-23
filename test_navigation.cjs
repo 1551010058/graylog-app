@@ -23,7 +23,7 @@ print(json.dumps(dict(index=render(items),detail=render([main(),row('pricing')],
   try{
     const page=await browser.newPage({offline:true,viewport:{width:1200,height:720}});
     page.setDefaultTimeout(3000);
-    const errors=[], requests=[];
+    const errors=[], requests=[];let slow=0;
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',route=>{
       const req=route.request();
@@ -33,8 +33,14 @@ print(json.dumps(dict(index=render(items),detail=render([main(),row('pricing')],
         requests.push(new URLSearchParams(req.postData()));
         return route.fulfill({contentType:'text/html;charset=utf-8',body:pages.detail});
       }
+      if(req.url().endsWith('/slow')){
+        slow++;
+        return route.fulfill({contentType:'application/json',body:JSON.stringify({total:10,errors:[],logs:{},read:2,partial:false,
+          points:[{lk:'a',time:'',sv:'pricing',title:'render',status:'',ms:5,how:'cùng Trace ID',hot:true}]})});
+      }
       return route.fulfill({body:''});
     });
+    await page.addInitScript(()=>{localStorage.glslow=1});
     await page.goto('http://demo.invalid/results');
     await page.selectOption('#statusFilter','missing');
     await page.click('#tpx');
@@ -55,10 +61,26 @@ print(json.dumps(dict(index=render(items),detail=render([main(),row('pricing')],
     assert.equal(requests[0].get('q'),'order.1:request-abc');
     assert.equal(requests[0].get('act'),'process');
     assert.equal(requests[0].get('sid'),'');
+    // Tìm chỗ chậm: thu gọn, mở lại, ra vào lại request đều không phải tìm lại
+    const why=page.locator('#ll [data-why]').first(), fold=page.locator('.slowHead'), point=page.locator('.slowRow');
+    await why.click();
+    await point.waitFor();
+    await fold.click();
+    assert.equal(await point.isVisible(),false);
+    assert(await fold.isVisible());
+    await fold.press('Enter');
+    assert(await point.isVisible());
+    await why.click();
+    assert.equal(await point.isVisible(),false);
     await page.click('#navSearch');
     await page.click('#indexBack');
     await page.waitForSelector('.lastOpened');
     assert.deepEqual(await snapshot(),initial);
+    await action.click();
+    await page.locator('#detailStatus:not(.loading)').waitFor();
+    await why.click();
+    await point.waitFor();
+    assert.equal(slow,1);
     assert.deepEqual(errors,[]);
     console.log('Request navigation OK');
   }finally{await browser.close()}

@@ -11,6 +11,7 @@ Trang giới thiệu: https://linhmai.online/graylog
 - **Nhiều đối tác**: mỗi đối tác một địa chỉ Graylog và tài khoản riêng; mật khẩu nằm trong Keychain (macOS) hoặc Credential Manager (Windows), không nằm trong file nào.
 - **Tìm log theo request**: gom các log cùng trace id thành một request; bảng kết quả cho thấy API, trạng thái, thời lượng, số dịch vụ và số log lỗi.
 - **Cây API**: mở một request để xem API nào gọi API nào, mất bao lâu, bước nào lỗi; đổi được sang Timeline hoặc Danh sách.
+- **Tìm chỗ chậm**: API vượt ngưỡng chậm có nút lần theo các log liên quan và chỉ ra đoạn tốn thời gian nhất.
 - **Xem luồng**: tìm đúng ID đó trên mọi dịch vụ của đối tác, không giới hạn trong stream đang chọn.
 - **Log gốc, Log lân cận**: xem đủ field của một bản ghi, hoặc các log ngay trước và sau nó.
 - **Dán link log**: dán link một log của Graylog (`…/messages/<index>/<id>`) là mở toàn bộ trace của log đó, tự chọn đúng đối tác theo địa chỉ trong link.

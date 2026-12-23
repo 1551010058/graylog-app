@@ -57,4 +57,50 @@ for(const variant of [{role:'CLIENT'},{api:{URL:'GET /api/search'}},{parent:'mis
 const parallel=call('bus','','',10,230);
 build(root,client,parallel);
 assert.equal(parallel.caller,root);
+// Log thật không có span: xếp cấp theo chiều request (in = log ở phía nhận), đường dẫn đích và thời gian.
+{
+  const on=(x)=>({...x,in:true});
+  const web={...on(call('web','','',0,300,'POST /web/api/pending')),root:true};
+  const permit=call('web','','',1,100,'POST /permit/api/load');
+  const list=on(call('engine','','',200,0,'POST /engine/api/lists'));
+  const mine=on(call('engine','','',210,60,'POST /engine/api/me'));
+  const store=call('engine','','',235,33,'GET http://cache.demo/api/key');
+  const slow=on(call('engine','','',205,80,'POST /engine/api/parallel'));
+  assert.deepEqual(depths(build(web,permit,list,mine,store)),[0,1,1,1,2]);
+  build(web,mine,slow);
+  assert.equal(mine.caller,web);assert.equal(slow.caller,web);   // gọi song song: không lồng vào nhau
+  const out=call('pos','','',0,124,'POST http://demo/engine/api/resolve');
+  const engine=on(call('engine','','',3,115,'POST /api/resolve'));
+  const ruleOut=call('engine','','',36,85,'POST http://demo/rule/api/run');   // ghi log trễ 3 ms so với API cha
+  const ruleIn=on(call('rule','','',122,11,'POST /api/run'));                 // đồng hồ máy rule lệch
+  assert.deepEqual(depths(build(out,engine,ruleOut,ruleIn)),[0,1,2,3]);
+}
+// Thời gian riêng: 221 ms = POS 1 + đường truyền 12 + SOM 208; con chạy song song chỉ trừ một lần.
+{
+  const pos={...call('pos','','',0,221,'POST /pos/api/pos/quotation'),root:true,in:true};
+  const out=call('pos','','',1,220,'POST http://demo/som/api/search');
+  const som={...call('som','','',6,208,'POST /som/api/search'),in:true};
+  const t=build(pos,out,som);
+  assert.deepEqual([pos,out,som].map(x=>[context.ownLabel(x),x.own]),[['tự xử lý',1],['đường truyền',12],['tự xử lý',208]]);
+  assert.equal(t.hot,som);
+  build(pos,call('pos','','',10,100,'POST http://demo/a/api/x'),call('pos','','',50,100,'POST http://demo/b/api/y'));
+  assert.equal(pos.own,81);
+}
+{
+  // định dạng log: JSON nằm sau nhãn, JSON lồng trong chuỗi, số dài không bị làm tròn, chuỗi quá dài chỉ rút gọn khi hiện
+  const ui=fs.readFileSync(path.join(__dirname,'graylog_app','gl-ui.py'),'utf8'),f={};
+  vm.runInNewContext(ui.slice(ui.indexOf('const precisionRisk='),ui.indexOf('function code(s)')).replace(/^const (\w+)=/gm,'$1='),f);
+  const inner=JSON.stringify({extra:{response:'(return) a.b.ResponseEntity: [{"id":12345678901234567890,"note":"x: [1"}]',
+    params:'(request) java.lang.String : ["A"]\n\r(request) java.lang.String : ["B"]\n\r(request) a.b.User : []',remote:'HTTP 200 {\n "ok": true\n}'}});
+  const text=f.dj(JSON.stringify({payload:inner}));
+  assert.match(text,/"id": 12345678901234567890,/);
+  const extra=JSON.parse(text).payload.extra;
+  assert.equal(extra.response['(return) a.b.ResponseEntity'][0].note,'x: [1');
+  assert.deepEqual(extra.params,{'(request) java.lang.String':['A'],'(request) java.lang.String #2':['B'],'(request) a.b.User':[]});
+  assert.deepEqual(extra.remote,{'HTTP 200':{ok:true}});
+  for(const plain of ['retry [3]','OrderDto: {id=1}','a: [1]\nxong','12345678901234567890',''])assert.equal(f.dj(plain),plain);
+  assert.equal(f.djt('{"a":[1,'),'{\n  "a": [\n    1,\n    ');
+  const long=f.dj(JSON.stringify({html:'<p>'.repeat(2000),b:1}));
+  assert(f.brief(long).length<1200 && f.brief(long).includes('"b": 1'));
+}
 console.log('Call tree OK');

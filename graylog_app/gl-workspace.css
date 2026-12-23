@@ -834,7 +834,9 @@ body.dashboard .hr2 #rb{color:var(--text)}
 #rc #treeMeta{display:flex;align-items:center;gap:.7em;padding:.5em .6em;font-size:.84em;color:var(--muted);border-bottom:1px solid var(--line);flex-wrap:wrap}
 #rc #otherLogs{margin-left:auto;color:var(--bl);border:0;padding:0}
 #rc #timeaxis>span:not(#scale){font-size:.85em;font-weight:550}
-#rc.treeMode #timeaxis,#rc.treeMode #ll .water{grid-template-columns:minmax(230px,34%) minmax(60px,1fr) 6em}
+#rc.treeMode #timeaxis,#rc.treeMode #ll .water{grid-template-columns:minmax(230px,34%) minmax(60px,1fr) 9.5em}
+#rc.treeMode #ll .water .du small{display:block;font:400 .92em/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--muted);opacity:1}
+#rc.treeMode #ll .water .du small.hot{color:var(--am);font-weight:650}
 #rc.treeMode #ll .water{height:clamp(52px,6.6vh,76px)}
 #rc.treeMode #ll .water .svc{height:100%;gap:0;align-self:stretch}
 #rc.treeMode .rail{position:relative;flex:0 0 1.42em;align-self:stretch}
@@ -857,7 +859,7 @@ body.dashboard .hr2 #rb{color:var(--text)}
 @container(max-width:850px){
  #rc #views button,#rc .tb #lfc button{padding-inline:.55em;font-size:14px}
  #rc .tb #lfc{gap:.4em}
- #rc.treeMode #timeaxis,#rc.treeMode #ll .water{grid-template-columns:minmax(185px,40%) minmax(48px,1fr) 5.4em}
+ #rc.treeMode #timeaxis,#rc.treeMode #ll .water{grid-template-columns:minmax(185px,40%) minmax(48px,1fr) 9em}
  #rc.treeMode .rail{flex-basis:1.15em}
  #rc #scale span:nth-child(even){display:none}
  #rc #scale span:last-child{text-indent:-2.2em}
@@ -971,3 +973,18 @@ body.inAI #tools,body.inAI>.pop,body.inAI>#gf,body.inAI>#ld{display:none}
   .returnLine #detailStatus:not(.failed):not(.loading){display:none}
 }
 body:not(.showTrace) .hd .returnLine,.dashboard .hd .returnLine{display:none}
+
+/* Tìm chỗ chậm: nút trên từng dòng API chậm, kết quả xổ ngay dưới dòng đó */
+#rc #ll .water .svc small .why{margin-left:.8em;color:var(--slow);font-weight:600;white-space:nowrap}
+#ll .why:hover,#ll .why:focus-visible{text-decoration:underline}
+.slowBox{border:1px solid var(--edge);border-left:3px solid var(--slow);margin:0 0 8px 1.2em;border-radius:0 8px 8px 0;overflow:hidden}
+.slowHead{padding:9px 12px;background:var(--warnBg);color:var(--text);cursor:pointer}
+.slowHead::marker{color:var(--slow)}.slowHead b{margin-left:.3em}.slowHead:hover b{text-decoration:underline}
+.slowBox p{margin:4px 12px;font-size:12.5px;color:var(--muted)}
+.slowBox .slowRow{width:100%;box-sizing:border-box;text-align:left;white-space:normal;border:0;border-radius:0;color:inherit;display:grid;grid-template-columns:6.4em minmax(0,1fr);gap:10px;align-items:center;padding:4px 12px;font-size:13.5px;cursor:pointer;
+  border-bottom:1px solid var(--line);background:linear-gradient(to right,var(--hover) var(--part,0%),transparent 0)}
+.slowBox .slowRow.hot{background:linear-gradient(to right,var(--warnBg) var(--part,0%),transparent 0)}
+.slowRow b{font-weight:600;overflow-wrap:anywhere}.slowRow small{margin-left:.8em;color:var(--muted);font-size:12px;font-weight:400}
+.slowRow .bd{justify-self:start}
+.slowBox .slowRow:hover b{text-decoration:underline}
+.slowBox .slowRow.on{box-shadow:inset 4px 0 var(--accent),inset 0 0 0 1px var(--accent)}

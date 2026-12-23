@@ -33,7 +33,7 @@ Bên dưới là các lần tìm và hội thoại AI gần đây (giữ 30 ngà
 
 Mỗi dòng ở tab "Theo request" là một request (một trace ID): API, trạng thái, thời lượng, số dịch vụ đi qua và số log lỗi. Lọc được theo trạng thái và thời lượng. Tab "Tất cả log" liệt kê mọi log theo thời gian, kể cả log không thuộc trace nào.
 
-- Bấm **tên API** để mở chi tiết request từ các log đã tải.
+- Bấm **tên API** để mở chi tiết request. Tool tự lấy đủ log của request đó trong đúng các dịch vụ đang chọn.
 - Bấm **Xem luồng** để tìm đúng ID đó trên mọi dịch vụ của đối tác trong khoảng thời gian đã chọn. Dùng khi đang giới hạn theo một dịch vụ, hoặc khi dòng ghi "Chưa đủ log" / "Thiếu log đầu vào".
 - Nút `•••` ở thanh trên cùng có thêm: lọc theo dịch vụ, số log đã tải, chu kỳ tự làm mới.
 
@@ -41,8 +41,10 @@ Mỗi dòng ở tab "Theo request" là một request (một trace ID): API, tr�
 
 ![Chi tiết request](img/trace.png)
 
-- **Cây API**: API nào gọi API nào, kèm thanh thời gian và thời lượng. Quan hệ cha – con lấy từ parent span trong log. Log không có span thì tool suy ra từ đường dẫn đích và khoảng thời gian, và đánh dấu `≈`; không đủ căn cứ thì ghi "Chưa rõ cha" chứ không đoán.
-- **Timeline** và **Danh sách**: cùng các log đó, xếp theo thời gian. Log không phải API nằm ở "Xem thêm … log khác".
+- **Cây API**: API nào gọi API nào, kèm thanh thời gian và thời lượng. Quan hệ cha – con lấy từ parent span trong log. Log không có span thì tool suy ra từ chiều của request (đi vào service hay gọi ra ngoài), đường dẫn đích và khoảng thời gian, và đánh dấu `≈`; không đủ căn cứ thì ghi "Chưa rõ cha" chứ không đoán.
+- **Chậm ở đâu**: dưới thời lượng của mỗi API là "Duration", phần thời gian riêng của nó, đã trừ các API con (thời lượng cha đã gồm con nên không cộng lại). Rê chuột vào dòng để xem đó là phần service tự xử lý (gồm cả DB và lời gọi không có log), phần đường truyền giữa bên gọi và bên nhận, hay phần chờ một service không có log trong phạm vi đang xem. Chỗ lâu nhất được tô vàng và ghi ở dòng trên cây.
+- **Tìm chỗ chậm** (có trên dòng của từng API vượt ngưỡng chậm, bấm được nhiều API cùng lúc): lần theo riêng API đó trên mọi dịch vụ, từ log cùng Trace ID, sang log cùng mã chứng từ trong đường dẫn hoặc request body (ví dụ `QT-…`), rồi sang log cùng guid / requestId mà các log đó nhắc tới. Tool gom mọi thời lượng ghi trong log (API, gateway, dạng `render=5150ms`), xếp từ lớn tới nhỏ và chỉ ra chỗ sâu nhất còn chiếm từ nửa thời gian trở lên, kèm các log lỗi liên quan. Kết quả xổ ngay dưới dòng API đó, bấm dòng đầu khung để thu gọn hoặc mở lại mà không phải tìm lại; bấm một dòng để mở log đó trong khung Chi tiết bước (Request, Response, Headers, Raw, Tổng quan), nút ‹ › đi qua từng mốc. Log chỉ có một dòng thì khung này gom thêm từ các log cùng guid: tab Thông số tách từng giá trị cho dễ đọc, Request / Response lấy từ log của bên gọi sang, và lỗi liên quan hiện ở ô đỏ. Log gateway không có body nên Request và Response để trống. Log cùng mã nhưng mang Trace ID khác được bỏ qua. Service không ghi thời lượng vào log thì tool không biết được bên trong nó chậm ở đâu. Các API chạy song song cùng lúc có thể lẫn mốc của nhau.
+- **Timeline** xếp theo lúc bắt đầu, **Danh sách** xếp theo lúc ghi log. Service ghi log khi API chạy xong, nên trong Danh sách API chính nằm cuối; Step (#) cũng là thứ tự xong, không phải thứ tự gọi. Log không phải API nằm ở "Xem thêm … log khác".
 - **Chi tiết bước** (bên phải): bấm một bước để xem Request, Response, Headers, Raw và Tổng quan.
 - **Log gốc**: mọi field của bản ghi đó từ Graylog.
 - **Log lân cận**: các log trước và sau bản ghi đang chọn (±5 giây, ±30 giây hoặc ±1 phút), cùng service, cùng thread hoặc mọi service. Danh sách này có thể gồm log của request khác.
@@ -53,7 +55,7 @@ Mỗi dòng ở tab "Theo request" là một request (một trace ID): API, tr�
 
 Status `BUSINESS_ERROR` nghĩa là hệ thống chạy đúng luồng và từ chối yêu cầu; `ERROR` là lỗi kỹ thuật. Lỗi đầu tiên là log lỗi sớm nhất của trace: điểm bắt đầu điều tra, chưa chắc là nguyên nhân gốc.
 
-Request và Response dạng JSON luôn được xuống dòng, thụt lề, kể cả khi log bị cắt giữa chừng nên không còn là JSON hợp lệ; bản gốc nằm ở tab Raw.
+Request và Response dạng JSON luôn được xuống dòng, thụt lề, kể cả khi log bị cắt giữa chừng nên không còn là JSON hợp lệ; bản gốc nằm ở tab Raw. JSON nằm trong chuỗi hoặc đứng sau một đoạn chữ (`(return) …ResponseEntity: [{…}]`, `HTTP 200 {…}`) cũng được bung ra. Chuỗi dài hơn 3.000 ký tự (HTML, base64) chỉ hiện đoạn đầu; nút Copy vẫn lấy đủ.
 
 Mỗi lần tìm tải 500 bản ghi mới nhất, nên kết quả có thể chỉ là một phần; khi đó trang có ghi chú. "Xem luồng" đọc tối đa 8 trang, mỗi trang 500 bản ghi; chạm giới hạn thì tool báo để bạn thu hẹp thời gian.
 
@@ -97,6 +99,8 @@ Dashboard đếm theo các field `api_status`, `url_path`, `application`, `durat
 Khi đó status được gộp về ba nhóm: mã HTTP 5xx (hoặc `level` 0–3) là Error, 4xx (hoặc `level` 4, tức cảnh báo) là Business error, còn lại là Success. Graylog chỉ có `level` và `source` thì Dashboard thành bảng đếm log theo mức độ và theo máy gửi log.
 
 "Làm mới" tải lại số liệu; "Tự động" làm mới theo chu kỳ. Để app treo quá 30 phút thì tự lấy dữ liệu mới (tab đang ẩn thì lấy ngay khi mở lại).
+
+Trong app macOS, hai nút hông của chuột (hoặc Cmd+[ và Cmd+]) để lùi / tới giữa các màn hình như trình duyệt.
 
 Trong app macOS, bấm Cmd+F để tìm chữ: đang mở "Chi tiết bước" thì tìm trong đó, không thì tìm cả trang. Enter / Shift+Enter nhảy tới kết quả sau / trước, Esc để đóng. Ba nút trong ô tìm: `Aa` phân biệt hoa thường, `ab` khớp nguyên từ, `.*` tìm bằng regex. Khối JSON đang thu gọn thì không tìm tới, mở ra rồi Enter lại. (Bản chạy trong trình duyệt dùng Ctrl+F sẵn có.)
 

@@ -3,7 +3,7 @@
 # Chạy: gl-ui.py <đường dẫn gl> app — Graylog.app khởi động, in URL ra stdout, thoát khi app thoát.
 from concurrent.futures import ThreadPoolExecutor
 import glob, threading
-import datetime, html, http.server, json, os, re, secrets, subprocess, sys, time, urllib.parse, urllib.request
+import datetime, html, http.server, json, os, re, secrets, subprocess, sys, time, urllib.parse, urllib.request, uuid
 
 WIN = os.name == 'nt'
 if WIN and not sys.flags.utf8_mode:   # Windows mặc định không phải UTF-8 -> chạy lại ở chế độ UTF-8
@@ -13,7 +13,7 @@ if WIN and os.path.basename(PY).lower() == 'pythonw.exe': PY = os.path.join(os.p
 # mọi việc thật do gl.py nằm cạnh file này làm (tham số đầu của dòng lệnh là đường dẫn gl cũ, không còn dùng)
 GL = [PY] + (['-X', 'utf8'] if WIN else []) + [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gl.py')]
 NOWIN = {'creationflags': 0x08000000} if WIN else {}   # không nháy cửa sổ đen trên Windows
-VERSION = '2.0.0'   # số phiên bản duy nhất: pyproject đọc dòng này; ra bản mới = sửa số ở đây rồi tạo release v<số> trên GitHub
+VERSION = '2.0.1'   # số phiên bản duy nhất: pyproject đọc dòng này; ra bản mới = sửa số ở đây rồi tạo release v<số> trên GitHub
 CONF = os.path.expanduser('~/.config/gl')
 SEP = '   —   '
 SECS = {'15 phút': 900, '1 giờ': 3600, '2 giờ': 7200, '6 giờ': 21600, '24 giờ': 86400, '7 ngày': 604800}
@@ -41,6 +41,13 @@ def tml(tm):   # chữ hiển thị của khoảng thời gian, kèm múi giờ
 TOK = secrets.token_urlsafe(16)   # nằm trong mọi đường dẫn: trang web khác không gọi được server này
 B = '/' + TOK
 E = html.escape
+
+
+def save(path, obj):
+    # hai tab ghi cùng lúc: mỗi luồng một file tạm, không giành nhau
+    tmp = '%s.%d.tmp' % (path, threading.get_ident())
+    with open(tmp, 'w', encoding='utf-8') as f: json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp, path)
 
 
 def js(obj):
@@ -370,7 +377,7 @@ def usage(name, key=None):
     u = d.setdefault(name, {})
     if key:
         u[key] = u.get(key, 0) + 1
-        json.dump(d, open(f + '.tmp', 'w')); os.replace(f + '.tmp', f)
+        save(f, d)
     return u
 
 
@@ -416,7 +423,7 @@ def searches(name, item=None):
     l = d[name] = [x for x in d.get(name, []) if len(x) < 7 or x[6] > time.time() - KEEP]
     if item:
         d[name] = l = ([item + [datetime.datetime.now().strftime('%d/%m %H:%M'), time.time()]] + [x for x in l if x[:5] != item])[:30]
-        json.dump(d, open(f + '.tmp', 'w'), ensure_ascii=False); os.replace(f + '.tmp', f)
+        save(f, d)
     return [x[:6] for x in l]
 
 def favs(name, item=None):
@@ -427,7 +434,7 @@ def favs(name, item=None):
     l, k = d.get(name, []), lambda x: [x[0]] + x[2:5]   # so khớp không tính tên stream (stream có thể bị đổi tên)
     if item:
         d[name] = l = [x for x in l if k(x) != k(item)] if any(k(x) == k(item) for x in l) else [item] + l
-        os.makedirs(CONF, exist_ok=True); json.dump(d, open(f + '.tmp', 'w'), ensure_ascii=False); os.replace(f + '.tmp', f)
+        os.makedirs(CONF, exist_ok=True); save(f, d)
     return l
 
 
@@ -649,8 +656,8 @@ body{max-width:none;margin:0;padding:10px 14px;height:100vh;box-sizing:border-bo
 .tabs{display:flex;gap:16px;border-bottom:1px solid var(--line)}.tabs button{border:0;border-radius:0;padding:6px 0;opacity:.65;font-size:13.5px}.tabs .on{opacity:1;color:var(--bl);font-weight:600;box-shadow:inset 0 -2px var(--bl)}
 .ph .tabs{border:0;margin-bottom:-10px}.tbr{border-bottom:1px solid var(--line);margin:4px 0 8px;gap:6px;flex-wrap:nowrap}.tbr .tabs{border:0;gap:14px}.tbr .b{flex:none}
 .code{margin:0;padding:8px 10px 8px 0;font:12.5px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;counter-reset:l;border:1px solid var(--line);border-radius:8px}
-.fo{position:absolute;left:3em;width:1.1em;text-align:center;cursor:pointer;opacity:.55;text-decoration:none}.fo:hover{opacity:1}.fo::before{content:"▾"}.cl>.fo::before{content:"▸"}.cl::after{content:" … ";opacity:.55}
-.code>div{counter-increment:l;padding-left:4.3em;position:relative;min-height:1.5em}.code>div::before{content:counter(l);position:absolute;left:0;width:2.8em;text-align:right;opacity:.4;-webkit-user-select:none;user-select:none}
+.fo{text-indent:0;position:absolute;left:3em;width:1.1em;text-align:center;cursor:pointer;opacity:.55;text-decoration:none}.fo:hover{opacity:1}.fo::before{content:"▾"}.cl>.fo::before{content:"▸"}.cl::after{content:" … ";opacity:.55}
+.code>div{counter-increment:l;--in:min(var(--d,0ch)/2,14ch);padding-left:calc(4.3em + var(--in));text-indent:calc(-1*var(--d,0ch));position:relative;min-height:1.5em}.code>div::before{text-indent:0;content:counter(l);position:absolute;left:0;width:2.8em;text-align:right;opacity:.4;-webkit-user-select:none;user-select:none}
 .jk{color:var(--info)}.js{color:var(--bl)}.jn{color:var(--pu)}.jb{color:var(--slow)}
 .pl{border:1px solid var(--line);border-radius:8px;margin-bottom:10px}.pl>div:first-child{padding:6px 10px;font-size:12.5px;font-weight:600;border-bottom:1px solid var(--line)}.pl .code{border:0}
 .ft{font-size:12.5px;opacity:.8;display:flex;gap:12px;align-items:center;padding:0 4px}.ft a{cursor:pointer;color:var(--bl);font-weight:600}
@@ -824,8 +831,8 @@ const SL={SUCCESS:'Thành công',BUSINESS_ERROR:'Lỗi nghiệp vụ',ERROR:'L�
 // ponytail: chỉ đọc message ở tầng ngoài cùng của response; response lồng sâu hơn thì hiện nguyên JSON rút gọn
 const why=x=>{const A=x.api;let r=A?A.Response||'':x.m;if(A&&r)try{const j=JSON.parse(r),k=['message','toastMessage','errorReason'].find(k=>j&&j[k]);if(k)return String(j[k]);r=JSON.stringify(j)}catch(e){}return ((x.ex||'').split('\n').pop()||r.split('\n')[0]||'(log không ghi lý do)').slice(0,200)};
 // báo cáo dán vào ticket: các bước theo thời gian, lý do của lỗi đầu tiên, link log
-function rep(t){const f=t.fl,d=new Date(t.logs[0].k*1000),z=n=>('0'+n).slice(-2),o=-d.getTimezoneOffset()/60,S=t.logs.filter(x=>x.api||x.lv=='e'),lk=(t.entry||f||t.logs[t.logs.length-1]).lk;
-  const root=t.entry;return `[Graylog] ${t.name} — ${cls(t)}\nMôi trường: ${af.name.value} · ${z(d.getDate())}/${z(d.getMonth()+1)}/${d.getFullYear()} ${t.logs[0].t.slice(0,8)} (GMT${o<0?'':'+'}${o})\nID: ${t.id}\nPhạm vi: ${t.issue||"Trong giờ đã chọn"}\nAPI chính: ${root?root.api.URL.split("?")[0]+" · "+fmtMs(root.ms)+" · "+(t.st||"Chưa rõ"):"Chưa xác định"+(t.dur?" · "+t.dur+" (chưa biết tổng thời gian)":"")}\nCác bước đã ghi nhận:\n`+
+function rep(t){const f=t.fl,d=new Date(t.at),z=n=>('0'+n).slice(-2),o=-d.getTimezoneOffset()/60,S=t.logs.filter(x=>x.api||x.lv=='e'),lk=(t.entry||f||t.logs[t.logs.length-1]).lk;
+  const root=t.entry;return `[Graylog] ${t.name} — ${cls(t)}\nMôi trường: ${af.name.value} · ${z(d.getDate())}/${z(d.getMonth()+1)}/${d.getFullYear()} ${clock(t.at).slice(0,8)} (GMT${o<0?'':'+'}${o})\nID: ${t.id}\nPhạm vi: ${t.issue||"Trong giờ đã chọn"}\nAPI chính: ${root?root.api.URL.split("?")[0]+" · "+fmtMs(root.ms)+" · "+(t.st||"Chưa rõ"):"Chưa xác định"+(t.dur?" · "+t.dur+" (chưa biết tổng thời gian)":"")}\nCác bước đã ghi nhận:\n`+
     S.slice(0,30).map((x,i)=>{const u=x.api?x.api.URL.replace(/^(\S+ )\w+:\/\/[^\/]+/,'$1').split('?')[0]:'';return `  ${i+1}. ${x.sv} · ${x.ti} · ${fmtMs(x.ms)} — ${x.lv=='e'?(x.api&&x.api.Status=='BUSINESS_ERROR'?'BUSINESS_ERROR':'ERROR'):x.api&&x.api.Status||'Chưa rõ'}${x.lv=='e'&&u&&u!=x.ti?' ('+u+')':''}`}).join('\n')+(S.length>30?`\n  … và ${S.length-30} bước khác`:'')+
     `\nKết quả thực tế: ${cls(t)}${root&&root.lv=='e'?' · '+why(root):''}${f?'\nLỗi đầu tiên ghi nhận: '+f.ti+' · '+why(f):''}\nKết quả mong đợi: `+(D.u&&lk?`\nLog: ${D.u}/messages/${lk}`:'')}
 // log API -> lệnh curl (dán vào Postman: Import > Raw text). Header trong log dạng [tên:"giá trị", …] (Spring) hoặc JSON
@@ -983,12 +990,15 @@ function proof(D=traceData()){
   el.append(bar);
 
 }
+const clock=v=>Number.isFinite(v)?new Date(v).toTimeString().slice(0,8)+'.'+String(new Date(v).getMilliseconds()).padStart(3,'0'):'—';
+const day=v=>{const d=new Date(v),z=n=>String(n).padStart(2,'0');return z(d.getDate())+'/'+z(d.getMonth()+1)};
 function prepareTimes(t){
-
   t.entry=t.logs.find(x=>x.root);
   const calls=t.logs.filter(x=>x.api&&x.ms!=null);
   t.slow=calls.filter(x=>!x.root).reduce((a,x)=>!a||x.ms>a.ms?x:a,null);
   for(const x of t.logs)x.start=x.k?Math.round(x.k*1000)-(x.ms||0):null;
+  // Giờ của request = lúc bắt đầu. Log được ghi khi API chạy xong nên phải trừ thời lượng.
+  t.at=t.entry?.start??Math.min(...t.logs.map(x=>x.start??Infinity));
   buildCallTree(t);
   const valid=t.logs.filter(x=>x.start!=null);
   if(!valid.length||!calls.length)return;
@@ -1040,7 +1050,8 @@ function axis(){
   $('treeMeta').hidden=!tree;
   if(tree){
     const other=cur.logs.length-cur.calls.length;
-    $('treeInfo').textContent=[cur.calls.length+' API',cur.estimated?'≈ '+cur.estimated+' liên kết suy đoán':'',cur.unlinked?cur.unlinked+' chưa rõ cha':''].filter(Boolean).join(' · ');
+    $('treeInfo').textContent=[cur.calls.length+' API',cur.estimated?'≈ '+cur.estimated+' liên kết suy đoán':'',cur.unlinked?cur.unlinked+' chưa rõ cha':'',
+      cur.hot&&cur.calls.length>1?'Lâu nhất: '+cur.hot.sv+' · Duration '+fmtMs(cur.hot.own)+(cur.entry?.ms?' ('+Math.round(100*cur.hot.own/cur.entry.ms)+'%)':''):''].filter(Boolean).join(' · ');
     $('otherLogs').hidden=!other;
     const errors=cur.nb-cur.calls.filter(x=>x.lv==='e').length;
     const warnings=cur.nw-cur.calls.filter(x=>x.lv==='w').length;
@@ -1063,15 +1074,16 @@ function axis(){
 }
 function activeRange(){return (treeOn()||lf==='api')&&cur.apiRange||cur.range}
 function waterRow(x,i,ordinal){
+  const why=speed(x.ms)==='slow'&&x.start!=null&&x.tid?`<span class=why data-why role=button tabindex=0 aria-expanded=${!!x.why&&!x.shut} title="Lần theo các log liên quan để biết API này tốn thời gian ở đâu">Tìm chỗ chậm ${x.why&&!x.shut?'↑':'↓'}</span>`:'';
   const r=activeRange(), left=!r||x.start==null?0:100*(x.start-r.from)/r.length;
   const width=r?100*(x.ms||0)/r.length:0;
   const status=x.api?x.api.Status||'Chưa rõ':LV[x.lv][0];
   const detail=[x.api?.Step?'#'+x.api.Step:'',x.caller?x.caller.sv+' → '+x.sv:x.sv,status].filter(Boolean).join(' · ');
-  const label=x.sv||x.ti;
-  const tooltip=[label,x.ti,detail,speed(x.ms)==='slow'&&'Chậm ≥ '+fmtMs(dsl),x.basis&&(x.estimated?'Suy đoán · ':'')+x.basis,x.t&&'Ghi log '+x.t,r&&x.start!=null&&'≈ +'+fmtMs(x.start-r.from),fmtMs(x.ms)].filter(Boolean).join(' · ');
+  const label=x.sv||x.ti, own=treeOn()&&x.own!=null?'Duration '+fmtMs(x.own):'';
+  const tooltip=[label,x.ti,detail,own&&own+' = '+ownLabel(x)+(ownLabel(x)==='tự xử lý'?' (gồm cả DB và lời gọi không có log)':''),speed(x.ms)==='slow'&&'Chậm ≥ '+fmtMs(dsl),x.basis&&(x.estimated?'Suy đoán · ':'')+x.basis,x.t&&'Ghi log '+x.t,r&&x.start!=null&&'≈ +'+fmtMs(x.start-r.from),fmtMs(x.ms)].filter(Boolean).join(' · ');
   const bar=x.ms==null?'':x.start==null?'<span class=unknown>Thiếu mốc giờ</span>':`<span class=bar style="left:min(calc(100% - 3px),${left}%);width:${width}%"></span>`;
   return `<button type=button data-speed="${speed(x.ms)}" class="lr water ${x.lv}${x.root?' main':''}${i==li?' on':''}" data-i="${i}" ${treeOn()?`data-depth="${x.depth}"`:''} title="${esc(tooltip)}" aria-label="${esc(tooltip)}">
-    ${treeOn()?treeLabel(x):`<span class=svc><span class=ordinal>${ordinal}.</span><span class=serviceText><b>${x.lv==='w'?'🔸 ':''}${hl(label)}</b><small>${hl(x.ti)}</small></span></span>`}<span class=track>${bar}</span><span class=du>${fmtMs(x.ms)}</span></button>`;
+    ${treeOn()?treeLabel(x,why):`<span class=svc><span class=ordinal>${ordinal}.</span><span class=serviceText><b>${x.lv==='w'?'🔸 ':''}${hl(label)}</b><small>${hl(x.ti)}${why}</small></span></span>`}<span class=track>${bar}</span><span class=du>${fmtMs(x.ms)}${own?`<small${x===cur.hot&&cur.calls.length>1?' class=hot':''}>${own}</small>`:''}</span></button>${x.why?`<details class=slowBox data-of="${i}" aria-label="Chỗ chậm"${x.shut?'':' open'}>${x.why}</details>`:''}`;
 }
 function switchView(mode){
   timeline=mode!=='list';treeView=mode==='tree';
@@ -1094,6 +1106,7 @@ function prep(){D.T.forEach(prepareTrace);const al=[].concat(...D.T.map(t=>t.log
   const f=x=>!ta||x.sv==ta,s=$('tapp');LOOSE.logs=D.L.filter(f);ALL.logs=al.filter(f);MD=new Set(al.map(x=>x.d)).size>1;
   s.hidden=!!D.process||APPS.length<2;s.innerHTML='<option value="">Mọi dịch vụ ('+APPS.length+')'+APPS.map(a=>`<option${a==ta?' selected':''}>${esc(a)}`).join('')}
 prep();
+let shown=null;   // log mở từ khung Tìm chỗ chậm: không nằm trong cây nên giữ riêng
 let pg=0;const PS=50;let cur=null,li=-1,tf='all',lf='all',tdesc=1,lasc=1,tab='',DSH=0,grp=localStorage.glgrp||'';const GK={sv:'Application',lv:'Mức log'},gk=x=>grp=='lv'?LV[x.lv][0]:x[grp]||'(không có)';
 async function cp(s,b){try{await navigator.clipboard.writeText(s)}catch(x){const a=document.createElement('textarea');a.value=s;document.body.append(a);a.select();document.execCommand('copy');a.remove()}
   if(b){const o=b.innerHTML;b.textContent='✓ đã copy';setTimeout(()=>b.innerHTML=o,1200)}}
@@ -1105,21 +1118,46 @@ af.addEventListener('formdata',e=>{
 function post(q,act){if(act=='process')sessionStorage.gldsh='';af.q.value=q;af.act.value=act;af.requestSubmit()}
 function chips(box,arr,val,fn){box.innerHTML=arr.map(([v,t])=>`<button type=button class="${v==val?'on':''}" data-v="${v}">${t}</button>`).join('');box.onclick=e=>{const b=e.target.closest('button');if(b)fn(b.dataset.v)}}
 let tpg=0;const TPS=20;
-// chuỗi JSON lồng trong JSON (vd "payload":"{\"clazz\":…}") -> bung ra cho dễ đọc
-const dec=v=>{if(typeof v=='string'&&/^\s*[{[]/.test(v)){try{return dec(JSON.parse(v))}catch(e){return v}}if(v&&typeof v=='object')for(const k in v)v[k]=dec(v[k]);return v};
 const precisionRisk=s=>/(?:^|[^\w])\d{16,}|\.\d{15,}/.test(s);
-const dj=s=>{try{const v=JSON.parse(s);return precisionRisk(s)?fj(s):JSON.stringify(dec(v),null,2)}catch(e){return s}};
+// số quá dài thì JSON.parse làm tròn: tạm gói thành chuỗi có dấu \u0001, in ra lại thành số nguyên vẹn
+const parse=s=>JSON.parse(precisionRisk(s)?s.replace(/"[^"\\]*(?:\\.[^"\\]*)*"|-?\d[\d.eE+-]{15,}/g,m=>m[0]=='"'?m:'"\\u0001'+m+'"'):s);
+// JSON đứng sau một nhãn: "(return) a.b.ResponseEntity: [{…}]", "HTTP 200 {…}"; nhiều dòng thì mỗi dòng một nhãn
+function labelled(s){
+  const o=Object.create(null);
+  for(const part of s){
+    const label=part.match(/^\s*([^[{"\n]{1,200}?)\s*(?=:\s*[[{]|\s\{)/);
+    if(!label)return;
+    let v,key=label[1],n=1;
+    try{v=parse(part.slice(label[0].length).replace(/^:?\s*/,''))}catch(e){return}
+    while(key in o)key=label[1]+' #'+ ++n;
+    o[key]=v;
+  }
+  return o;
+}
+// chuỗi JSON lồng trong JSON (vd "payload":"{\"clazz\":…}") -> bung ra cho dễ đọc
+const dec=v=>{
+  if(typeof v=='string'){
+    if(/^\s*[{[]/.test(v)){try{return dec(parse(v))}catch(e){return v}}
+    const o=/[{[]/.test(v)&&(labelled([v])||labelled(v.split(/[\r\n]+/).filter(l=>l.trim())));
+    return o?dec(o):v;
+  }
+  if(v&&typeof v=='object')for(const k in v)v[k]=dec(v[k]);
+  return v;
+};
+const dj=s=>{const v=dec(s);return v&&typeof v=='object'?JSON.stringify(v,null,2).replace(/"\\u0001([\d.eE+-]+)"/g,'$1'):s};
 // JSON không parse được (log bị cắt giữa chừng, có ký tự xuống dòng trong chuỗi) vẫn xuống dòng, thụt lề theo ngoặc
 // ponytail: chỉ dàn lại ký tự, không giải mã JSON lồng trong chuỗi như dj
 function fj(s){let o='',d=0,q=0;const nl=()=>'\n'+'  '.repeat(d);for(let i=0;i<s.length;i++){const c=s[i];
   if(q){o+=c;if(c=='\\')o+=s[++i]||'';else if(c=='"')q=0}else if(c=='"'){q=1;o+=c}else if(/\s/.test(c));
   else if(c=='{'||c=='['){let j=i+1;while(/\s/.test(s[j]||''))j++;if(s[j]=='}'||s[j]==']'){o+=c+s[j];i=j}else{d++;o+=c+nl()}}
   else if(c=='}'||c==']'){d=Math.max(0,d-1);o+=nl()+c}else if(c==',')o+=c+nl();else o+=c==':'?': ':c}return o}
-const djt=s=>{try{JSON.parse(s);return dj(s)}catch(e){return /^\s*[{[]/.test(s)?fj(s):s}};
+const djt=s=>{const v=dj(s);return v==s&&/^\s*[{[]/.test(s)?fj(s):v};
+// HTML, base64 dài hàng chục nghìn ký tự đẩy hết phần còn lại ra xa: chỉ hiện đoạn đầu, nút Copy và tab Raw vẫn đủ
+const brief=s=>s.split('\n').map(l=>l.length>3000?l.slice(0,1000).replace(/\\+$/,'')+'…"'+(l.endsWith(',')?',':'')+' ← còn '+(l.length-1000).toLocaleString('vi')+' ký tự, bấm Copy để lấy đủ':l).join('\n');
 
 function code(s){if(!s)return '<div class=emp>(trống)</div>';let h='',p=0;
   if(/^\s*[{[]/.test(s)&&s.length<3e5)s.replace(/("(?:\\.|[^"\\])*")(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,(m,str,col,i)=>{h+=hl(s.slice(p,i))+'<span class='+(str?col?'jk':'js':/^[tfn]/.test(m)?'jb':'jn')+'>'+hl(str||m)+'</span>'+(col||'');p=i+m.length;return m});
-  h+=hl(s.slice(p));const R=s.split('\n');return '<pre class=code>'+h.split('\n').map((l,i)=>{const r=R[i]||'';return '<div data-d='+r.search(/\S|$/)+'>'+(/[{[]\s*$/.test(r)&&R.length>1?'<u class=fo title="Đóng / mở"></u>':'')+l+'</div>'}).join('')+'</pre>'}
+  h+=hl(s.slice(p));const R=s.split('\n');return '<pre class=code>'+h.split('\n').map((l,i)=>{const r=R[i]||'';const d=r.search(/\S|$/);return '<div data-d='+d+' style="--d:'+d+'ch">'+(/[{[]\s*$/.test(r)&&R.length>1?'<u class=fo title="Đóng / mở"></u>':'')+l+'</div>'}).join('')+'</pre>'}
 // đóng/mở object, mảng JSON: ẩn các dòng thụt sâu hơn dòng đang đóng
 function refold(pre){let h=-1;for(const d of pre.children){const n=+d.dataset.d;if(h>=0&&n>h){d.hidden=true;continue}d.hidden=false;h=d.classList.contains('cl')?n:-1}}
 document.addEventListener('click',e=>{const f=e.target.closest('.fo');if(!f)return;f.parentNode.classList.toggle('cl');refold(f.closest('pre'))});
@@ -1133,7 +1171,7 @@ function matchesTrace(t,w){
 """ + EXPLORER + r"""
 function rt(f){if(detail)return;const w=$('tq').value.trim().toLowerCase();
   let a=D.T.map((t,i)=>[t,i]).filter(([t])=>(!ta||t.svs.includes(ta))&&(tf=='all'||(tf=='e'?t.nb||t.kind=='bad':t.nw))&&matchesTrace(t,w));
-  a.sort(([x],[y])=>(x.logs[0].k-y.logs[0].k)*(tdesc?-1:1));
+  a.sort(([x],[y])=>(x.at-y.at)*(tdesc?-1:1));
   const duration=$('durationFilter').value;
   if(duration==='slow')a.sort(([x],[y])=>(durationOf(y)??-1)-(durationOf(x)??-1));
   else if(duration)a=a.filter(([t])=>duration==='missing'?durationOf(t)==null:durationOf(t)>=+duration);
@@ -1150,8 +1188,8 @@ function rt(f){if(detail)return;const w=$('tq').value.trim().toLowerCase();
 function vis(){const w=$('lq').value.trim().toLowerCase();
   const pairs=cur.logs.map((x,i)=>[x,i]).filter(([x])=>(!serviceOnly||x.sv===serviceOnly)&&(lf=='all'||x.lv==lf||lf=='api'&&x.api)&&(!w||(stepLabel(x)+' '+x.sv+' '+x.thread+' '+x.logger+' '+x.method+' '+x.store+' '+x.user+' '+x.ex+' '+x.keys.join(' ')+' '+x.m+' '+(x.api?JSON.stringify(x.api):'')).toLowerCase().includes(w)));
   if(treeOn())return callRows(pairs);
-  return pairs.sort((p,q)=>timed()?((p[0].start??Infinity)-(q[0].start??Infinity)||Number(!!q[0].root)-Number(!!p[0].root)):(grp&&gk(p[0]).localeCompare(gk(q[0])))||(p[0].k-q[0].k)*(lasc?1:-1))}
-function pick(t,auto){cur=t;li=-1;lf='all';$('lq').value='';
+  return pairs.sort((p,q)=>timed()?((p[0].start??Infinity)-(q[0].start??Infinity)||Number(!!q[0].root)-Number(!!p[0].root)):(grp&&gk(p[0]).localeCompare(gk(q[0])))||(p[0].k-q[0].k||p[0].q-q[0].q)*(lasc?1:-1))}
+function pick(t,auto){shown=null;cur=t;li=-1;lf='all';$('lq').value='';
   if(t&&auto&&!traceData().process&&!indexMode&&t.id){const a=vis(),h=a.find(p=>p[0].hit&&p[0].lv=='e')||a.find(p=>p[0].lv=='e')||a.find(p=>p[0].hit)||a.find(p=>p[0].lv=='w');if(h)li=h[1]}
   rt(1);rh();rl(1);rd();
   const selected=$('ll').querySelector('.on');
@@ -1174,7 +1212,7 @@ function rh(){setIndex(indexMode);const t=cur;$('mh').hidden=!t;if(!t)return;
     copy.innerHTML=(t.entry?'Trace '+esc(short(t.id))+' ':'')+IC('copy');
     if(t.entry){
       $('mp').append(copy);
-      const time=document.createElement('time');time.title='Log đầu tiên · '+t.logs[0].d;time.textContent=t.logs[0].t;$('mp').append(time);
+      const time=document.createElement('time');time.title='Bắt đầu ≈ giờ ghi log trừ thời lượng · '+day(t.at);time.textContent=clock(t.at);$('mp').append(time);
     }else $('mn').after(copy);
   }
   $('mp').hidden=!t.entry;
@@ -1205,10 +1243,11 @@ function rl(f){
   $('logTotal').textContent=cur===ALL?A.length+'/'+(D.T.reduce((s,t)=>s+t.logs.length,0)+D.L.length)+' log':'';
   const gc={};if(grp)A.forEach(p=>gc[gk(p[0])]=(gc[gk(p[0])]||0)+1);
   $('ll').innerHTML=a.map(([x,i],k)=>timed()?waterRow(x,i,pg*PS+k+1):(grp&&(!k||gk(a[k-1][0])!=gk(x))?`<div class=gh>${GK[grp]}: <b>${esc(gk(x))}</b> · ${gc[gk(x)]} log</div>`:'')+`<button type=button data-speed="${speed(x.ms)}" class="lr ${x.lv}${i==li?' on':''}${x.hit?' hit':''}" data-i=${i}><time>${x.t}</time><span class=step>${x.api?.Step?'#'+esc(x.api.Step):'—'}</span><span class=lv><span class="bd ${LV[x.lv][1]}">${LV[x.lv][0]}</span></span><b title="${esc(x.ti)}">${hl(x.ti)}${x.lv==='e'&&x.api?.Status?' · '+esc(x.api.Status):''}</b><span class=sv title="${esc(x.sv)}">${hl(x.sv)}</span><span class=du>${x.ms==null?esc(x.api?.Duration||'—'):fmtMs(x.ms)}</span><span class=traceRef title="${esc(x.tid)}">${x.tid?esc(short(x.tid)):'—'}</span></button>`).join('')||'<div class=emp>Không có log nào khớp bộ lọc.</div>';
+  if(shown)slowRows()[shown.n]?.classList.add('on');   // vẽ lại danh sách vẫn giữ mốc đang xem
   const ps=[...new Set([0,pg-1,pg,pg+1,np-1])].filter(i=>i>=0&&i<np).sort((x,y)=>x-y);
   $('pgr').hidden=np<2;$('pgr').innerHTML=`<button type=button class=sm data-p=${pg-1} ${pg?'':'disabled'}>‹</button>`+ps.map((i,k)=>(k&&i-ps[k-1]>1?'<span>…</span>':'')+`<button type=button class="sm${i==pg?' on':''}" data-p=${i}>${i+1}</button>`).join('')+`<button type=button class=sm data-p=${pg+1} ${pg<np-1?'':'disabled'}>›</button>`;
   $('mf').hidden=false;$('mfn').textContent='Hiển thị '+(A.length?pg*PS+1+'–'+(pg*PS+a.length):0)+' / '+A.length+(treeOn()?' API': ' log')+(!treeOn()&&A.length<cur.logs.length?' (lọc từ '+cur.logs.length+')':'')}
-function rd(){const x=cur&&cur.logs[li];
+function rd(){const x=shown?.log||cur&&cur.logs[li];
   $('rc').classList.toggle('inspecting',!!x);
   $('fs').hidden=!x;
   if(!x)$('rc').classList.remove('focusMode');$('dp').hidden=$('spl').hidden=!x;if(!x){$('db').replaceChildren();return}const a=vis(),p=a.findIndex(q=>q[1]==li),A=x.api;
@@ -1220,36 +1259,54 @@ function rd(){const x=cur&&cur.logs[li];
   $('caller').hidden=!x.caller||!cur.logs.includes(x.caller);
   $('caller').onclick=()=>{if(x.caller)openStep(x.caller)};
   const raw=A?Object.entries(A).map(([k,v])=>k+': '+v).join('\n'):x.m,j=A?'':dj(x.m);
-  const tabs=[['Tổng quan',null]].concat(A?[['Request',djt(A['Request Body']||'')],['Response',djt(A.Response||'')],['Headers',A.Headers||'']]:[[j!=x.m?'JSON':'Nội dung',j]],A||j!=x.m?[['Raw',raw]]:[]);
+  const call=x.call, params=x.how&&!A?logParams(x.text):[];
+  const tabs=[['Tổng quan',null]].concat(A?[['Request',djt(A['Request Body']||'')],['Response',djt(A.Response||'')],['Headers',A.Headers||'']]:[[params.length?'Thông số':j!=x.m?'JSON':'Nội dung',j]],call?[['Request',djt(call.request)],['Response',djt(call.response)]]:[],A||j!=x.m?[['Raw',raw]]:[]);
   const tn=(tabs.find(t=>t[0]==tab)||tabs[A?2:1])[0],tv=tabs.find(t=>t[0]==tn)[1],whole=tv==null||tn=='Raw';
   const kv=[['Dịch vụ',x.sv],['HTTP',x.http],['API cha',x.caller&&(x.estimated?'≈ ':'')+x.caller.ti],['Trace ID',x.tid],['ID liên kết',(x.keys||[]).filter(k=>k!=x.tid).join(', ')],['Span ID',x.span],['Parent span',x.parent],['Bắt đầu',timed()&&activeRange()&&x.start!=null?'≈ +'+fmtMs(x.start-activeRange().from):''],['Thời gian',x.d+' '+x.t],['Máy',x.source],['Thread',x.thread],['Logger',x.logger],['Class',x.className],['Method',x.method],['Store',x.store],['User',x.user]].concat(A?[['Step',A.Step],['URL',A.URL],['Status',A.Status],['Duration',A.Duration]]:[]).filter(r=>r[1]);
-  const warn=x.lv!='i'?(A?(x.ex?.split('\n').find(Boolean)?.slice(0,300)||why(x)):(x.ex||x.m.split('\n')[0]).slice(0,300)):'';
+  const warn=x.issues?.length?x.issues.map(briefIssue).join('\n'):x.lv!='i'?(A?(x.ex?.split('\n').find(Boolean)?.slice(0,300)||why(x)):(x.ex||x.m.split('\n')[0]).slice(0,300)):'';
   $('dpn').textContent='Log '+(p+1)+' / '+a.length;$('dpv').disabled=p<=0;$('dnx').disabled=p<0||p>=a.length-1;
   $('dpv').onclick=()=>{const n=a[p-1];if(n)sel(n[1])};$('dnx').onclick=()=>{const n=a[p+1];if(n)sel(n[1])};
+  if(shown){   // ‹ › đi theo các mốc trong khung
+    const all=slowRows(),at=shown.n;
+    $('dpn').textContent='Mốc '+(at+1)+' / '+all.length;
+    $('dpv').disabled=!all[at-1];$('dnx').disabled=!all[at+1];
+    $('dpv').onclick=()=>all[at-1]?.click();$('dnx').onclick=()=>all[at+1]?.click();
+  }
   const state=A?.Status||LV[x.lv][0],cluster=A?.Cluster||x.cluster;
   const stepTitle=A&&x.sv&&!x.ti.toLowerCase().includes(x.sv.toLowerCase())?x.sv+' · '+x.ti:x.ti;
-  const title=A?.Step?'Bước #'+A.Step:'Log '+(p+1);
-  const facts=[['Dịch vụ',x.sv],['API cha',x.caller&&(x.estimated?'≈ ':'')+x.caller.ti],['Liên kết',x.estimated?'Suy đoán · '+x.basis:x.basis],['Cluster',cluster],['Thời điểm',x.t]].filter(r=>r[1]);
+  const title=A?.Step?'Bước #'+A.Step:shown?$('dpn').textContent:'Log '+(p+1);
+  const facts=[['Dịch vụ',x.sv],['Liên quan',x.how],['HTTP',x.how&&A?.HTTP],['Bên gọi',call&&call.sv],['API cha',x.caller&&(x.estimated?'≈ ':'')+x.caller.ti],['Liên kết',x.estimated?'Suy đoán · '+x.basis:x.basis],['Cluster',cluster],...(x.ms!=null&&x.start!=null?[['Bắt đầu','≈ '+clock(x.start)],['Ghi log',x.t+' (lúc xong)']]:[['Thời điểm',x.t]])].filter(r=>r[1]);
   $('db').innerHTML=`<div class=stepNumber>${esc(title)}<button type=button class=b id=da title="Mở Hội thoại AI để phân tích log đang chọn">${IC('spark')} ${A?'Phân tích bước':'Phân tích log'}</button></div>
 <h2>${hl(stepTitle)}</h2><div class=stepStatus><span class="bd ${x.lv==='i'&&state==='SUCCESS'?'ok':LV[x.lv][1]}">${esc(state)}</span><span data-speed="${speed(x.ms)}">${fmtMs(x.ms)}</span></div>
-${warn?`<div class="al ${x.lv}"><span>ⓘ</span><span>${hl(warn)}</span></div>`:''}
+${warn?`<div class="al ${x.issues?.length?'e':x.lv}"><span>ⓘ</span><span>${hl(warn)}</span></div>`:''}
 <div class=facts>${facts.map(([key,val])=>`<span>${key}</span><b>${esc(val)}</b>`).join('')}</div>
 <div class="pr tbr"><div class=tabs>${tabs.map(t=>`<button type=button data-tab="${t[0]}" class="${t[0]==tn?'on':''}">${t[0]}</button>`).join('')}</div><span style="flex:1"></span><button type=button class="sm b" id=dc aria-label="Copy" title="Copy">${IC('copy')} Copy</button>${A?`<button type=button class="sm b" id=dcu aria-label="Copy cURL" title="Copy thành lệnh curl — dán vào Postman bằng Import › Raw text">${IC('copy')} Copy cURL</button>`:''}</div>
-${tv==null?`<div class=kv>${kv.map(([k,v])=>`<span>${k}</span><b${k=='Trace ID'?' class=id data-cp title="Bấm để copy"':''}>${hl(v)}</b>`).join('')}</div>${x.ex?'<div class=pl><div>exceptionMessage</div>'+code(x.ex)+'</div>':''}`:code(tv)}
-${!A&&!whole&&j!=x.m?'<p class=note>Payload đã giải mã · xem dữ liệu gốc trong '+(x.lk?'Bản gốc':'Raw')+'</p>':''}`;
+${tv==null?`<div class=kv>${kv.map(([k,v])=>`<span>${k}</span><b${k=='Trace ID'?' class=id data-cp title="Bấm để copy"':''}>${hl(v)}</b>`).join('')}</div>${x.ex?'<div class=pl><div>exceptionMessage</div>'+code(x.ex)+'</div>':''}`:tn==='Thông số'?`<div class=kv>${params.map(([k,v])=>`<span>${esc(k)}</span><b>${hl(v)}</b>`).join('')}</div>`:(call&&/^Re/.test(tn)?`<p class=note>${tn} của ${esc(call.sv)} gọi ${esc(call.url.replace(/^API \w+:\/\/[^/]+/,''))}</p>`:'')+code(whole||tv==x.m?tv:brief(tv))}
+${!A&&!call&&!whole&&j!=x.m?'<p class=note>Payload đã giải mã · xem dữ liệu gốc trong '+(x.lk?'Bản gốc':'Raw')+'</p>':''}`;
   $('db').scrollTop=0;
   const overviewTab=$('db').querySelector('[data-tab="Tổng quan"]');
   if(A)overviewTab.parentNode.append(overviewTab);
   if(A)$('db').append($('dcu'));
+  if(A&&/^API /.test(A.URL))$('dcu').hidden=true;   // log không ghi method thì không dựng được lệnh cURL đúng
   if(tv==null||!tv)$('dc').classList.add('inlineCopy');
   if(A)$('dcu').onclick=()=>cp(curl(A),$('dcu'));
   $('db').onclick=e=>{const b=e.target.closest('[data-tab],[data-cp]');if(!b)return;if(b.dataset.tab){tab=b.dataset.tab;rd()}else cp(x.tid)};
   $('dc').onclick=()=>cp(whole?raw:tv,$('dc'));
   $('da').onclick=()=>post(x.tid?'Trong trace '+x.tid+', giải thích log lúc '+x.t+' ('+x.ti.slice(0,120)+'): ý nghĩa, nguyên nhân và cách xử lý nếu là lỗi.':'Giải thích log này: ý nghĩa, nguyên nhân và cách xử lý nếu là lỗi.\n'+x.m.slice(0,1500),'ai')}
-function sel(i){li=i;rl(1);rd();const e=$('ll').querySelector('.on');if(e)e.scrollIntoView({block:'nearest'})}
+function sel(i){shown=null;li=i;rl(1);rd();const e=$('ll').querySelector('.on');if(e)e.scrollIntoView({block:'nearest'})}
+$('ll').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.closest('[data-why]')){e.preventDefault();e.target.click()}};
 $('ll').onclick=e=>{
+  const head=e.target.closest('.slowHead');
+  if(head){
+    const of=head.parentNode.dataset.of;
+    e.preventDefault();foldSlow(cur.logs[+of]);
+    $('ll').querySelector(`.slowBox[data-of="${of}"] summary`).focus({preventScroll:true});return;
+  }
+  const point=e.target.closest('.slowRow');
+  if(point){showPoint(cur.logs[+point.closest('.slowBox').dataset.of],point);return}
   const b=e.target.closest('.lr');if(!b)return;
   const x=cur.logs[+b.dataset.i];
+  if(e.target.closest('[data-why]')){toggleSlow(cur,x);return}
   if(treeOn()&&e.target.closest('[data-fold]')){
     x.folded=!x.folded;rl();rd();return;
   }
@@ -1268,7 +1325,7 @@ $('tq').oninput=()=>rt(0);$('tapp').onchange=e=>{ta=e.target.value;prep();if(cur
 $('cnt').textContent=D.T.filter(t=>!ta||t.svs.includes(ta)).length+' trace · '+ALL.logs.length+' log đã tải'};$('lq').oninput=()=>{if(lf=='api'&&$('lq').value.trim())lf='all';rl(0);rd()};$('rowSort').onclick=()=>{lasc=!lasc;rl(0)};
 $('pgr').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){pg=+b.dataset.p;rl();$('ll').scrollTop=0}};
 $('tpp').onclick=()=>{tpg--;rt();$('tl').scrollTop=0};$('tpx').onclick=()=>{tpg++;rt();$('tl').scrollTop=0};
-$('lose').onclick=backToList;$('dx').onclick=()=>{li=-1;rl();rd()};$('fs').onclick=()=>$('rc').classList.toggle('focusMode');
+$('lose').onclick=backToList;$('dx').onclick=()=>{shown=null;li=-1;rl();rd()};$('fs').onclick=()=>$('rc').classList.toggle('focusMode');
 function backToList(){setIndex(false);timeline=false;serviceOnly='';pick(LOOSE,1)}
 function showNotes(D=traceData()){proof(D);$('foot').hidden=!D.notes;$('footnote').textContent=D.notes}showNotes();
 $('nar').onclick=()=>openp($('tpop'),$('stm'));
@@ -1288,7 +1345,7 @@ document.querySelectorAll('[data-md]').forEach(b=>b.onclick=()=>{
 });
 $('ma').onclick=()=>post(cur.kind=='bad'?'Vì sao trace '+cur.id+' lần này lỗi? Trả lời theo 4 phần: 1) Điều đã quan sát được, 2) Nguyên nhân nghi ngờ, 3) Log làm bằng chứng (thời gian, service, trích dòng log), 4) Bước kiểm tra tiếp theo. Lỗi đầu tiên chỉ là điểm bắt đầu điều tra, chưa chắc là nguyên nhân gốc; điều gì chưa đủ bằng chứng thì nói rõ là chưa chắc.':'Tổng quan trace '+cur.id+': đi qua những bước nào, kết quả, có lỗi gì không?','ai');
 addEventListener('keydown',e=>{if(document.body.classList.contains('inAI')||indexMode||DSH||document.querySelector('dialog[open]')||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||!cur)return;const d={ArrowDown:1,ArrowUp:-1}[e.key];
-  if(e.key=='Escape'&&li>=0)$('dx').onclick();else if(d){e.preventDefault();const a=vis(),p=a.findIndex(q=>q[1]==li),n=a[p<0?0:p+d];if(n)sel(n[1])}});
+  if(e.key=='Escape'&&(li>=0||shown))$('dx').onclick();else if(d){e.preventDefault();const a=vis(),p=a.findIndex(q=>q[1]==li),n=a[p<0?0:p+d];if(n)sel(n[1])}});
 showResults();
 // làm mới tại chỗ: tải lại dữ liệu, giữ trace/log/bộ lọc đang xem
 let busy=0,art,last=Date.now();
@@ -1302,7 +1359,7 @@ async function fetchData(body,signal){
 async function reload(){
   if(busy||$('inspect').open)return;
   if(DSH)dash();
-  if(detail){if(!DSH)await loadFlow();return}
+  if(detail){if(!DSH)await (detail.full?loadFlow():loadScoped(cur));return}
   busy=1;last=Date.now();$('rb').classList.add('going');try{
   const b=new URLSearchParams([...new FormData(af)].filter(x=>x[0]!='q'&&x[0]!='act'));b.set('q',D.q);b.set('act',D.process?'process':'search');b.set('auto','1');
   const N=await fetchData(b);
@@ -1568,7 +1625,7 @@ def row_summary(row):
             'status':str(m.get('api_status') or m.get('level',''))}
 
 
-def process_search(name, tm, key, stats=None):
+def process_search(name, tm, key, stats=None, sid='', app=''):
     """Đọc các trang trong cùng cửa sổ. Tách bản lặp do truy vấn nhiều ID khỏi bản trùng trên các index."""
     if tm in SECS:
         end = datetime.datetime.now(datetime.timezone.utc)
@@ -1596,7 +1653,7 @@ def process_search(name, tm, key, stats=None):
         while True:
             if not budget: return finish('Đã chạm giới hạn 8 trang, hãy thu hẹp thời gian')
             budget -= 1
-            d = page_data(gl('_search', name, '', '', window, query, str(offset)))
+            d = page_data(gl('_search', name, sid, app, window, query, str(offset)))
             if d is None: return finish('Không tải được trang log tiếp theo' if docs else 'Không truy vấn được Graylog')
             rows = d['messages']
             for row in rows:
@@ -1634,13 +1691,35 @@ def process_search(name, tm, key, stats=None):
     return finish()
 
 
+def received(ref):
+    """Thứ tự Graylog nhận bản ghi, lấy từ _id (UUID v1 chứa giờ nhận). Service ghi log dồn từng đợt thì cả đợt
+    trùng một mili giây, chỉ còn thứ tự này là đúng. Chỉ dùng để so các log cùng giờ; lấy dư để vừa số của JavaScript."""
+    try: u = uuid.UUID(str(ref or '').split('/')[-1])
+    except ValueError: return 0
+    return u.time % 10**15 if u.version == 1 else 0
+
+
 def elapsed_ms(api):
     match = re.fullmatch(r'(\d{1,12}(?:\.\d+)?)\s*ms', (api or {}).get('Duration', ''), re.I)
     return float(match[1]) if match else None
 
 
+def incoming(service, api, role=''):
+    """Log ghi ở phía nhận request? Đường dẫn mang tên chính service, hoặc là /api/… với host trống / IP của máy.
+    Lời gọi ra service khác có tên miền hoặc tên service đó trong đường dẫn."""
+    if not api or role == 'CLIENT': return False
+    m = re.match(r'\S+ (?:https?://([^/]*))?/([^/?]*)', api['URL'])
+    return role == 'SERVER' or bool(m) and (m[2] == service or m[2] == 'api' and re.fullmatch(r'([\d.]*|%s)(:\d+)?' % re.escape(service), m[1] or '') is not None)
+
+
+def covers(p, x):
+    """p bao trọn x về thời gian. Đồng hồ và giờ ghi log lệch nhẹ nên cho dư 10%, tối đa 30 ms."""
+    slack, end, last = max(1, min(30, (p['ms'] or 0) * .1)), p['k'] * 1000, x['k'] * 1000
+    return end - (p['ms'] or 0) - slack <= last - (x['ms'] or 0) and last <= end + slack
+
+
 def summarize(gid, logs, issue):
-    logs.sort(key=lambda x: x['k'])
+    logs.sort(key=lambda x: (x['k'], x['q']))
     apis = [x for x in logs if x['api']]
     # Không so Step giữa các service. Controller POS dùng /api/pos/,
     # log có parent hoặc là lời gọi client không phải API đầu vào.
@@ -1648,9 +1727,10 @@ def summarize(gid, logs, issue):
     if not entries:
         entries = [x for x in apis if re.match(r'^\S+ (?:https?://[^/]+)?(?:/erp-pos-bus-service)?/api/pos(?:/|[?]|$)', x['api']['URL'], re.I) and not x['child']]
     if not entries:
-        entries = [x for x in apis if re.match(r'^\S+ /api/', x['api']['URL']) and not x['child']]
-        # Với nhiều service, một đường dẫn /api/ bất kỳ cũng có thể là service con.
-        if len(entries) == 1 and len({x['sv'] for x in apis}) > 1:
+        # Đầu vào = request đi vào service mà không nằm trong lời gọi nào khác, và bao trọn mọi API còn lại.
+        entries = [p for p in apis if p['in'] and not p['child'] and not any(
+            o is not p and covers(o, p) and ((o['ms'] or 0) > (p['ms'] or 0) or not o['in'] and o['sv'] != p['sv']) for o in apis)]
+        if len(entries) == 1 and not all(covers(entries[0], x) for x in apis):
             entries = []
     root = entries[0] if len(entries) == 1 else None
     t = {'id':gid, 'logs':logs, 't':logs[0]['t'][:8], 'd':logs[0]['d'], 'st':'', 'kind':'unk',
@@ -1676,11 +1756,61 @@ def summarize(gid, logs, issue):
 
 
 
-def search_page(name, sid, title, app, tm, q, process='', dashboard=False):
+def json_title(msg):
+    """Log JSON: lấy câu thông báo hoặc tên hàm bên trong làm tiêu đề, thay vì đầu cục JSON (giống nhau ở mọi dòng)."""
+    obj = as_object(msg); payload = as_object(obj.get('payload')); extra = as_object(payload.get('extra'))
+    name = str(extra.get('interceptor_report_name') or '').rsplit('.', 1)[-1]
+    if name and extra.get('execution_time'): name += ' · %s ms' % extra['execution_time']
+    return str(payload.get('message') or obj.get('message') or name or msg)
+
+
+def log_item(M, api, keys, hit=False):
+    """Một bản ghi Graylog thành dữ liệu cho danh sách, cây API và khung Chi tiết bước."""
+    m = M.get('message', {}); msg = str(m.get('message', ''))
+    service = str(m.get('application') or m.get('service_name') or m.get('source') or '')
+    try: ts = datetime.datetime.fromisoformat(str(m.get('timestamp','')).replace('Z','+00:00')).astimezone()
+    except (ValueError, OverflowError): ts = None
+    lvn = str(m.get('level',''))
+    http = http_code(m)
+    if api:
+        lv = 'e' if http >= '400' or api.get('Status','SUCCESS') != 'SUCCESS' else 'i'
+        ti = api.get('Description') or re.sub(r'^(\S+ )\w+://[^/]+', r'\1', api['URL']).split('?')[0]
+    else:
+        lv = ('e' if int(lvn)<=3 else 'w' if int(lvn)==4 else 'i') if re.fullmatch(r'[0-9]{1,3}',lvn) else 'e' if re.search(r'error|exception|fail', msg, re.I) else 'i'
+        ti = json_title(msg).strip().split('\n')[0][:200]
+    parent = trace_key(m.get('parentSpanId') or m.get('parent_span_id'))
+    role = str(m.get('span_kind') or '').upper()
+    return {
+        'k': ts.timestamp() if ts else 0, 't': ts.strftime('%H:%M:%S.%f')[:-3] if ts else '', 'd': ts.strftime('%d/%m') if ts else '', 'lv': lv,
+        'sv':service, 'ti':ti,
+        'http':http, 'api':api, 'm':'' if api else msg, 'ms':elapsed_ms(api),
+        'entry':str(m.get('is_root','')).lower() in ('1','true'), 'child':bool(parent or role=='CLIENT'), 'role':role, 'in':incoming(service, api, role),
+        'span':trace_key(m.get('spanId') or m.get('span_id')), 'parent':parent, 'keys':keys,
+        'ex':'\n'.join(str(m[k]) for k in ('exceptionClass','exceptionMessage','api_exception','api_exception_message') if m.get(k)) or (api or {}).get('Message','') or (api or {}).get('Exception',''),
+        'hit': hit,
+        'lk':message_ref(M), 'q':received(message_ref(M)), 'source':str(m.get('source') or ''),
+        'cluster':str(m.get('cluster') or ''), 'thread':str(m.get('threadName') or m.get('thread_name') or ''), 'trace':str(m.get('traceId') or ''),
+        'logger':str(m.get('loggerName') or ''), 'method':str(m.get('sourceMethodName') or ''),
+        'className':str(m.get('sourceClassName') or ''), 'store':str(m.get('store_id') or ''),
+        'user':str(m.get('username') or '')}
+
+
+def gateway_api(m):
+    """Log truy cập của gateway (JSON có executeDuration) thành các trường như log API. Gateway không ghi body."""
+    o = as_object(m.get('message', ''))
+    if 'executeDuration' not in o or not o.get('fullURL'): return None
+    code = str(o.get('statusCodeRaw') or '')
+    return {'URL': '%s %s' % (o.get('method') or 'API', o['fullURL']), 'Backend': str(o.get('fullUrlBackend') or ''), 'HTTP': code,
+            'Headers': json.dumps(o.get('requestHeader') or {}, ensure_ascii=False, indent=2), 'Duration': '%s ms' % o['executeDuration'],
+            'Status': 'ERROR' if code >= '400' else 'SUCCESS'}
+
+
+def search_page(name, sid, title, app, tm, q, process='', dashboard=False, scoped=False):
+    # scoped: tìm đủ log của một ID nhưng chỉ trong các dịch vụ đang chọn
     stats = {}
     if process:
-        sid = title = app = ''
-        rows, process_issue = process_search(name, tm, process, stats)
+        if not scoped: sid = title = app = ''
+        rows, process_issue = process_search(name, tm, process, stats, sid, app)
         data = {'messages':rows} if rows or stats['read'] or not process_issue else None
     else:
         gq = re.sub(r'(?<![\w"-])(%s)(?![\w"-])' % UUID, r'"\1"', q)
@@ -1776,41 +1906,17 @@ def search_page(name, sid, title, app, tm, q, process='', dashboard=False):
             'level','trace_id','traceId','request_id','requestId','threadName','loggerName','exceptionMessage','api_exception_message')))
         if ident in seen: continue
         seen.add(ident)
-        try: ts = datetime.datetime.fromisoformat(str(m.get('timestamp','')).replace('Z','+00:00')).astimezone()
-        except (ValueError, OverflowError): ts = None
-        lvn = str(m.get('level',''))
-        http = http_code(m)
-        if api:
-            lv = 'e' if http >= '400' or api.get('Status','SUCCESS') != 'SUCCESS' else 'i'
-            ti = api.get('Description') or re.sub(r'^(\S+ )\w+://[^/]+', r'\1', api['URL']).split('?')[0]
-        else:
-            lv = ('e' if int(lvn)<=3 else 'w' if int(lvn)==4 else 'i') if re.fullmatch(r'[0-9]{1,3}',lvn) else 'e' if re.search(r'error|exception|fail', msg, re.I) else 'i'
-            ti = msg.split('\n')[0][:200]
-        parent = trace_key(m.get('parentSpanId') or m.get('parent_span_id'))
-        role = str(m.get('span_kind') or '').upper()
-        groups.setdefault(gid, []).append({
-            'k': ts.timestamp() if ts else 0, 't': ts.strftime('%H:%M:%S.%f')[:-3] if ts else '', 'd': ts.strftime('%d/%m') if ts else '', 'lv': lv,
-            'sv':service, 'ti':ti,
-            'http':http, 'api':api, 'm':'' if api else msg, 'ms':elapsed_ms(api),
-            'entry':str(m.get('is_root','')).lower() in ('1','true'), 'child':bool(parent or role=='CLIENT'), 'role':role,
-            'span':trace_key(m.get('spanId') or m.get('span_id')), 'parent':parent, 'keys':keys,
-            'ex':'\n'.join(str(m[k]) for k in ('exceptionClass','exceptionMessage','api_exception','api_exception_message') if m.get(k)) or (api or {}).get('Message','') or (api or {}).get('Exception',''),
-            'hit': bool(q and not process and pos < initial),
-            'lk':message_ref(M), 'source':str(m.get('source') or ''),
-            'cluster':str(m.get('cluster') or ''), 'thread':str(m.get('threadName') or m.get('thread_name') or ''), 'trace':str(m.get('traceId') or ''),
-            'logger':str(m.get('loggerName') or ''), 'method':str(m.get('sourceMethodName') or ''),
-            'className':str(m.get('sourceClassName') or ''), 'store':str(m.get('store_id') or ''),
-            'user':str(m.get('username') or '')})
+        groups.setdefault(gid, []).append(log_item(M, api, keys, bool(q and not process and pos < initial)))
     T, L = [], []
     for gid, logs in groups.items():
         if not gid:
-            L = sorted(logs, key=lambda x:x['k'])
+            L = sorted(logs, key=lambda x:(x['k'], x['q']))
             continue
         issue = issues.get(gid, '')
         if not process:
             if q and gid not in resolved: issue = 'Chỉ có log khớp'
             elif not q: issue = incomplete(data)
-            if not issue and (app or sid): issue = 'Đang lọc service'
+        if not issue and (app or sid): issue = 'Đang lọc service'
         T.append(summarize(gid, logs, issue))
     if process:
         stats.update(duplicates=stats['linked']-len(seen), visible=len(seen), issue=process_issue)
@@ -2035,7 +2141,7 @@ def get_streams(name, live=True):
     code, out = gl('_streams', name)
     if code: return None
     r = [l.rsplit(SEP, 1) for l in out.split('\n') if SEP in l]
-    json.dump(r, open(f + '.tmp', 'w')); os.replace(f + '.tmp', f)
+    save(f, r)
     return r
 
 
@@ -2143,6 +2249,113 @@ def original_record(name, ref):
         return fields if isinstance(fields, dict) else None
     except (ValueError, KeyError, TypeError):
         return None
+
+
+# Các chỗ log có ghi thời lượng ngoài khuôn API: "duration=7592ms", "part=PDF … render=5150ms".
+TIMING = re.compile(r'([A-Za-z][\w.]*)=(\d+(?:\.\d+)?) ?ms\b')
+LINKED_ID = re.compile(r'(?i)(?:guid|request_?id|trace_?id|correlation_?id)\W{1,24}?(%s|[0-9a-f]{32})\b' % UUID)
+CODE = r'(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+'   # mã chứng từ: QT-DEMO-2612-00005
+
+
+def business_codes(api, service):
+    """Mã chứng từ trong đường dẫn, tham số và request body của một API (không lấy UUID vì có thể là mã thiết bị)."""
+    parts = re.split(r'[/?&=]', re.sub(r'^\S+ (?:https?://[^/]*)?', '', api.get('URL', '')))
+    parts += re.findall(r'"\w*(?:id|code|no|number)"\s*:\s*"(%s)"' % CODE, api.get('Request Body', ''), re.I)
+    return [p for p in dict.fromkeys(parts) if len(p) >= 8 and p != service and re.fullmatch(CODE, p) and not re.fullmatch(UUID, p, re.I)]
+
+
+def timings(m, api):
+    """[(nhãn, ms)] đọc được từ một log, và phần chữ của log đó."""
+    if api:
+        return [(api.get('Description') or re.sub(r'^(\S+ )\w+://[^/]+', r'\1', api['URL']).split('?')[0], elapsed_ms(api))], ''
+    msg = str(m.get('message', '')); obj = as_object(msg)
+    payload = as_object(obj.get('payload')); extra = as_object(payload.get('extra'))
+    text = str(payload.get('message') or obj.get('message') or ('' if obj else msg))
+    out = []
+    if isinstance(obj.get('executeDuration'), (int, float)):
+        out.append(('Gateway → %s %s' % (obj.get('method', ''), re.sub(r'^\w+://[^/]+', '', str(obj.get('fullURL', ''))).split('?')[0]), obj['executeDuration']))
+    if str(extra.get('execution_time', '')).isdigit():
+        out.append((str(extra.get('interceptor_report_name') or 'Hàm').rsplit('.', 1)[-1], int(extra['execution_time'])))
+    head = ' '.join(re.findall(r'^\s*(\[[^\]]{1,40}\])', text) + re.findall(r'\b(?:part|engine)=([^\s\[]+)', text)[:1])
+    return out + [((head + ' ' + k).strip(), float(v)) for k, v in TIMING.findall(text)], text
+
+
+def call_fields(text):
+    """Log dạng "… url=https://… duration=7592ms request={…} response={…}" thành các trường như log API."""
+    url, req = re.search(r'\burl=(https?://\S+)', text), re.search(r'\brequest=(?=[{\[])', text)
+    if not url or not req: return None
+    body, _, answer = text[req.end():].partition(' response=')
+    took = re.search(r'\bduration=(\d+) ?ms', text)
+    return {'URL': 'API ' + url[1], 'Request Body': body.strip(), 'Response': answer.strip(), 'Duration': took[1] + ' ms' if took else '',
+            'Status': 'ERROR' if re.search(r'\bERROR\b|"error":true', text) else 'SUCCESS'}
+
+
+def slow_points(name, key, start, end, skip=()):
+    """Lần theo một request chậm: log cùng ID -> log cùng mã chứng từ -> log cùng guid mà các log đó nhắc tới,
+    chỉ quanh thời gian của API đang xét. Gom mọi thời lượng ghi trong log để biết đoạn nào tốn nhất.
+    skip: log của API cha và các API khác trong cùng request, không thuộc API đang xét."""
+    at = lambda ms: datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+    window = at(start - 3000) + '~' + at(end + 5000)   # đồng hồ các máy lệch nhau, log lại ghi trễ
+    known, asked, docs, partial = {key}, set(), {}, False
+    queries = [(trace_query([key]), 'cùng Trace ID')]
+    for _ in range(3):
+        if not queries: break
+        with ThreadPoolExecutor(4) as pool:
+            results = list(pool.map(lambda q: page_data(gl('_search', name, '', '', window, q[0])), queries))
+        new = []
+        for (_, how), d in zip(queries, results):
+            if d is None:
+                partial = True
+                continue
+            partial = partial or (d.get('total_results') or 0) > len(d['messages'])
+            for row in d['messages']:
+                m = row['message']; ref = message_ref(row); api = api_fields(m); keys = trace_keys(m, api)
+                # Trùng mã chứng từ nhưng mang ID khác là của request khác.
+                if not ref or ref in docs or ref in skip or keys and not known.intersection(keys): continue
+                try: wrote = datetime.datetime.fromisoformat(str(m['timestamp']).replace('Z', '+00:00')).timestamp() * 1000
+                except (KeyError, ValueError): continue
+                # Việc bắt đầu trước API này là của bước khác. Cho lệch vì đồng hồ khác máy và log ghi dồn trễ tới hơn 1 giây.
+                if not start - 600 <= wrote - (elapsed_ms(api) or 0) or wrote > end + 1500: continue
+                docs[ref] = (row, api, how); new.append((m, api))
+        found = []
+        for m, api in new:
+            if api: found += [(c, 'cùng mã ' + c) for c in business_codes(api, str(m.get('application', '')))[:3]]
+            for i in LINKED_ID.findall(str(m.get('message', ''))):
+                if i not in known: found.append((i, 'cùng guid ' + i[:8] + '…'))
+                known.add(i)
+        queries = [('"%s"' % v, how) for v, how in dict(found).items() if v not in asked][:6]
+        asked.update(q.strip('"') for q, _ in queries)
+    if not docs: return {'error': 'Không tải được log của request này.'}
+    total, points, errors, seen = end - start, [], [], set()
+    for row, api, how in docs.values():
+        m = row['message']; base = row_summary(row); spans, text = timings(m, api)
+        if text: base['title'] = text[:500]
+        for label, ms in spans:
+            if ms is None or not total * .02 <= ms <= total * 1.05 or (base['sv'], label, ms) in seen: continue
+            seen.add((base['sv'], label, ms))
+            points.append(dict(base, title=label, ms=ms, how=how))
+        level = str(m.get('level', ''))
+        bad = level.isdigit() and int(level) <= 4 or (api or {}).get('Status', 'SUCCESS') != 'SUCCESS' or re.search(r'\bERROR\b|Exception', text)
+        if bad and (base['sv'], base['title']) not in seen:
+            seen.add((base['sv'], base['title']))
+            errors.append(dict(base, title=base['title'][:200], how=how))
+    points.sort(key=lambda p: -p['ms'])
+    # Các đoạn lồng nhau (cha gồm con): đoạn nhỏ nhất còn chiếm từ nửa thời gian trở lên là chỗ sâu nhất biết được.
+    deep = [p for p in points if p['ms'] >= total * .5]
+    if deep: deep[-1]['hot'] = True
+    points, errors = points[:40], errors[:10]
+    logs = {}
+    for ref in {p['lk'] for p in points + errors}:
+        row, api, _ = docs[ref]
+        m = row['message']; text = timings(m, api)[1]
+        logs[ref] = dict(log_item(row, api or gateway_api(m) or call_fields(text), trace_keys(m, api)), text=text[:3000], ids=LINKED_ID.findall(str(m.get('message', ''))))
+    # Log cùng guid: mượn request của bên gọi sang và lỗi của các bước khác để hiện chung trong khung chi tiết.
+    for log in logs.values():
+        near = [o for o in logs.values() if o is not log and set(o['ids']) & set(log['ids']) - {key}]
+        call = next((o for o in near if not log['api'] and o['api'] and o['api'].get('Request Body')), None)
+        if call: log['call'] = {'sv': call['sv'], 'url': call['api']['URL'], 'request': call['api']['Request Body'], 'response': call['api'].get('Response', '')}
+        log['issues'] = [o['text'][:500] for o in near if o['sv'] == log['sv'] and re.search(r'\bERROR\b|Exception', o['text'])][:3]
+    return {'total': total, 'points': points, 'errors': errors, 'logs': logs, 'read': len(docs), 'partial': partial}
 
 
 def nearby_logs(name, fields, scope, seconds, offset):
@@ -2268,6 +2481,11 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.page(out)   # nút bánh răng: lưu rồi hỏi thử một câu
         if u.path == B + '/test': return self.page(gl('_test', g('old'), g('url'), g('user'), stdin=f.get('pw', [''])[0])[1])
         if g('name') not in names: return self.page('Không có đối tác này', 400)
+        if u.path == B+'/slow':
+            key, a, b = trace_key(g('id')), g('from'), g('to')
+            if not key or not re.fullmatch(r'\d{13}', a) or not re.fullmatch(r'\d{13}', b) or not 0 < int(b) - int(a) <= 36e5:
+                return self.json_reply({'error':'Request này chưa có thời lượng.'}, 400)
+            return self.json_reply(slow_points(g('name'), key, int(a), int(b), set(g('skip').split(','))))
         if u.path in (B+'/record', B+'/nearby', B+'/open-record'):
             ref = g('ref')
             if not re.fullmatch(r'[\w.-]+/[\w-]+', ref) or ref.split('/')[0] in ('.','..'):
@@ -2335,7 +2553,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 # ponytail: lấy ±30 phút quanh log; trace kéo dài hơn thì tự nới thời gian
                 f.update(sid=[''], app=[''], q=['"%s"' % msg['trace_id'] if re.fullmatch(UUID, str(msg.get('trace_id'))) else '_id:' + m[2]],
                          tm=['~'.join((t + datetime.timedelta(minutes=d)).strftime('%Y-%m-%dT%H:%M') for d in (-30, 30))])
-            if g('act') == 'process': f.update(sid=[''], app=[''])
+            if g('act') == 'process' and not g('scoped'): f.update(sid=[''], app=[''])
             ids = dict((i, t) for t, i in get_streams(g('name'), live=False) or []) if g('sid') else {}
             sid, tm = g('sid'), g('tm')
             sids = sid.split(',') if sid else []
@@ -2350,7 +2568,7 @@ class H(http.server.BaseHTTPRequestHandler):
             elif re.fullmatch(r'[A-Za-z0-9._-]+', g('app')): usage(g('name'), 'a:' + g('app'))
             if g('act') != 'ai' and not g('auto'): searches(g('name'), [sid, title, g('app') if not sid else '', tm, g('q')])
             if g('act') != 'ai':
-                out = search_page(g('name'), sid, title, g('app'), tm, g('q'), process, g('act') == 'dashboard')
+                out = search_page(g('name'), sid, title, g('app'), tm, g('q'), process, g('act') == 'dashboard', bool(g('scoped')))
                 if g('auto') and 'id=serr' in out: return self.page('', 502)   # làm mới tại chỗ gặp lỗi: giữ dữ liệu đang xem, chỉ báo "Làm mới lỗi"
                 if g('_t') and not g('auto'):
                     PAGES[raw] = out
